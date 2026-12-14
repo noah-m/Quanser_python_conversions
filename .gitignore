@@ -1,3 +1,10 @@
-.vscode/
+# VS Code: ignore personal settings, but share the library path setup
+.vscode/*
+!.vscode/settings.json
+!.vscode/launch.json
+
 __pycache__/
 *.py[cod]
+
+# Files written by the lab scripts when testing
+*.csv

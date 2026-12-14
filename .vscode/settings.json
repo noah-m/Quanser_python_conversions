@@ -1,0 +1,13 @@
+{
+    // Put this repo's copy of Quanser's libraries (0_libraries/python) ahead of
+    // C:\Quanser\0_libraries\python, so scripts run from this folder use our
+    // modified hal and pal. Applies to new terminals (and the Run button).
+    "terminal.integrated.env.windows": {
+        "PYTHONPATH": "${workspaceFolder}\\0_libraries\\python"
+    },
+
+    // Lets VS Code find the same libraries for autocomplete and go-to-definition
+    "python.analysis.extraPaths": [
+        "${workspaceFolder}/0_libraries/python"
+    ]
+}

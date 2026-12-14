@@ -1,0 +1,16 @@
+{
+    // Same library path for the debugger (F5)
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Python: current file",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal",
+            "env": {
+                "PYTHONPATH": "${workspaceFolder}/0_libraries/python"
+            }
+        }
+    ]
+}
