@@ -33,12 +33,19 @@ dev_tests/                 our test scripts (not delivered)
 
 ## Changes to Quanser's libraries
 
+Only the library files the QArm labs use are kept (10 of Quanser's 40); the files for
+other products were removed. If a later lab needs another file (for example
+`hal/utilities/image_processing.py` for sp6), copy it in from Quanser's repo unchanged,
+in its own commit, before editing it.
+
 The first library commit (`f7a7c8a`) is an untouched copy of Quanser's `hal` and `pal`
-(dev-windows, Dec 2, 2026 release). To see everything we changed since, run:
+(dev-windows, Dec 2, 2026 release). To see what we changed in the files we kept, run:
 
 ```
-git diff f7a7c8a -- 0_libraries
+git diff --diff-filter=M f7a7c8a -- 0_libraries
 ```
+
+(`--diff-filter=M` shows modified files only, hiding the removed ones.)
 
 - `pal/products/qarm.py`: `QArm` takes a `jointMode` argument (0 position, 1 PWM,
   254 current; one number for all joints or a list of four), and has `read_write_pwm()`
