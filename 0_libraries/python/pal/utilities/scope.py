@@ -14,9 +14,9 @@ import pyqtgraph as pg
 from pyqtgraph.Qt import QtWidgets
 
 if 'PyQt6' in sys.modules:
-    from PyQt6.QtCore import Qt
+    from PyQt6.QtCore import Qt, QThread
 elif 'PyQt5' in sys.modules:
-    from PyQt5.QtCore import Qt
+    from PyQt5.QtCore import Qt, QThread
 else:
     raise ImportError("Scope requires either PyQt5 or PyQt6")
 
@@ -326,7 +326,11 @@ class MultiScope(_ScopeInfo):
                 axis.refresh(flush)
 
         if flush:
-            QtWidgets.QApplication.processEvents()
+            # Only process events by hand when no Qt event loop (app.exec) is
+            # already running. Calling it inside a running loop makes the loop
+            # re-enter itself, which can freeze GUI scripts that use a QTimer.
+            if QThread.currentThread().loopLevel() == 0:
+                QtWidgets.QApplication.processEvents()
 
 
 class Axis(_AxisInfo):
@@ -399,7 +403,7 @@ class Axis(_AxisInfo):
         self._sampleQueue.appendleft([t, data])
 
     def clean(self):
-        self._sampleQueue.clear
+        self._sampleQueue.clear()
 
     def clear(self):
         """Clear the signals in the Axis instance."""
@@ -560,6 +564,10 @@ class TYAxis(Axis, _TYAxisInfo):
         self._dataBuffer.append(array('f', range(self._bufferSize)))
         super().attachSignal(*args, **kwargs)
 
+        # Give the new signal the time window (plus a small margin) so it can
+        # drop points that have scrolled off the left side of the plot
+        self.signals[-1].timeWindow = self.timeWindow + 0.5
+
     def _post_initial_refresh(self, flush):
         # = empty out sample queue
         while True: # XXX break if max iterations passed
@@ -653,6 +661,7 @@ class BatchAxis(Axis, _BatchAxisInfo):
 
 class Signal(_SignalInfo):
     maxChunks = 1024
+    maxPoints = 50000
 
     defaultStyles = [
         _SignalInfo(color=[196,78,82], width=1.5, lineStyle='-'),
@@ -673,6 +682,13 @@ class Signal(_SignalInfo):
             super().__init__(**kwargs)
         self.plot = plot
         self._pDIs = deque()
+
+        # Rolling buffer of every point currently on screen
+        self._xData = deque()
+        self._yData = deque()
+
+        # Set by TYAxis.attachSignal; None means keep every point
+        self.timeWindow = None
 
         # = Configure Cosmetic Properties
         if self.color is None:
@@ -711,29 +727,49 @@ class Signal(_SignalInfo):
             style=lineStyle
         )
 
-        self._pDI4Legend = pg.PlotDataItem(name=self.name, pen=self.pen)
-        self.plot.addItem(self._pDI4Legend)
+        # One curve per signal. It is used both for the legend and for
+        # drawing the line, and is updated in place on every refresh.
+        # (Previously a new plot item was added for every chunk of data,
+        # which slowed the scope to a crawl after about 5 seconds.)
+        self.curve = pg.PlotDataItem(name=self.name, pen=self.pen)
+        self.plot.addItem(self.curve)
+        self._pDI4Legend = self.curve
 
     def add_chunk(self, x, y):
-        pdi = pg.PlotDataItem(
-            x,
-            y,
-            skipFiniteCheck=True,
-            connect='all',
-            pen=self.pen
-        )
-        self.plot.addItem(pdi)
-        self._pDIs.append(pdi)
+        # Add the new points to the rolling buffer. A chunk starts with the
+        # last point of the previous chunk, so skip it to avoid a duplicate.
+        if len(self._xData) > 0 and len(x) > 1 and x[0] == self._xData[-1]:
+            self._xData.extend(x[1:])
+            self._yData.extend(y[1:])
+        else:
+            self._xData.extend(x)
+            self._yData.extend(y)
 
-        while len(self._pDIs) > Signal.maxChunks:
-            pdi = self._pDIs.popleft()
-            self.plot.removeItem(pdi)
+        # Drop points that are now outside the visible time window
+        if self.timeWindow is not None and len(self._xData) > 0:
+            cutoff = self._xData[-1] - self.timeWindow
+            while self._xData and self._xData[0] < cutoff:
+                self._xData.popleft()
+                self._yData.popleft()
+
+        # Signals with no time window (x-y plots) keep only the newest points,
+        # so the buffer can't grow forever
+        if self.timeWindow is None:
+            while len(self._xData) > Signal.maxPoints:
+                self._xData.popleft()
+                self._yData.popleft()
+
+        # Redraw the single curve with the updated points
+        self.curve.setData(
+            np.fromiter(self._xData, dtype=np.float32),
+            np.fromiter(self._yData, dtype=np.float32)
+        )
 
     def clear(self):
-        # print(len(self._pDIs))
-        while len(self._pDIs) > 0:
-            pdi = self._pDIs.popleft()
-            self.plot.removeItem(pdi)
+        # Empty the buffer and the curve
+        self._xData.clear()
+        self._yData.clear()
+        self.curve.setData([], [])
 
 
 class Image(_ImageInfo):

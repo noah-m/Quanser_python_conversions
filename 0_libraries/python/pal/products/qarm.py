@@ -9,8 +9,12 @@ class QArm():
 
     Notes
     -----
-    - The QArm can operate in Position mode (0) or PWM mode (1).
-    - Use the `read_write_std` method for standard I/O operations.
+    - Each joint can run in Position mode (0), PWM mode (1) or Current
+      mode (254), chosen with the `jointMode` argument.
+    - Use the `read_write_std` method for standard I/O operations in
+      Position mode.
+    - Use `read_write_pwm` when any joint is in PWM mode, and
+      `read_write_current` when the wrist is in Current mode.
     - Use the `terminate` method to cleanly shut down the QArm.
     """
 
@@ -32,6 +36,16 @@ class QArm():
                                     11000, 11001, 11002, 11003, 11004], dtype=np.int32)
     READ_ANALOG_CHANNELS = np.array([5, 6, 7, 8, 9], dtype=np.int32)
 
+    # Channels used when one or more joints are in PWM mode.
+    # Same as WRITE_OTHER_CHANNELS, plus the 4 joint PWM commands (11000-11003).
+    WRITE_OTHER_CHANNELS_PWM = np.array([1000, 1001, 1002, 1003,
+                                         1004,
+                                         11000, 11001, 11002, 11003,
+                                         11005, 11006, 11007], dtype=np.int32)
+
+    # Wrist current command (Current mode is only used on the wrist)
+    WRITE_ANALOG_CHANNELS_CURRENT = np.array([3], dtype=np.int32)
+
     # Buffers (internal)
     writeOtherBuffer = np.zeros(len(WRITE_OTHER_CHANNELS), dtype=np.float64)
     readOtherBuffer = np.zeros(len(READ_OTHER_CHANNELS), dtype=np.float64)
@@ -47,10 +61,10 @@ class QArm():
 
     #endregion
 
-    def __init__(self, hardware=1, readMode=0, frequency=500, deviceId = 0, hilPort = 18900):
+    def __init__(self, hardware=1, readMode=0, frequency=500, deviceId = 0, hilPort = 18900, jointMode=0):
         """
-        Initializes and configures the QArm in Position Mode. 
-        (PWM mode not supported)
+        Initializes and configures the QArm. By default every joint is in
+        Position Mode. Use `jointMode` to put joints in PWM or Current Mode.
 
         Parameters
         ----------
@@ -64,6 +78,13 @@ class QArm():
             Identifier for the QArm device. Defaults to 0.
         hilPort : int, optional
             Port number for the HIL connection when using virtual QArm. Defaults to 18900.
+        jointMode : int or list of 4 ints, optional
+            Control mode for the base, shoulder, elbow and wrist.
+            0 = Position Mode, 1 = PWM Mode, 254 = Current Mode (wrist only).
+            A single number sets all four joints, for example jointMode=1.
+            A list sets each joint, for example jointMode=[0, 0, 0, 1] keeps
+            the base, shoulder and elbow in Position Mode and puts the wrist
+            in PWM Mode. Defaults to 0.
 
         Raises
         ------
@@ -75,6 +96,17 @@ class QArm():
         self.hardware = hardware
         self.status = False
         self.card = HIL()
+
+        # One mode per joint: either the same number for all four joints,
+        # or the list given
+        if isinstance(jointMode, (list, tuple, np.ndarray)):
+            self.jointMode = [int(mode) for mode in jointMode]
+        else:
+            self.jointMode = [int(jointMode)] * 4
+
+        # Write buffers for PWM and Current Mode commands
+        self.writeOtherBufferPWM = np.zeros(len(self.WRITE_OTHER_CHANNELS_PWM), dtype=np.float64)
+        self.writeAnalogBufferCurrent = np.zeros(len(self.WRITE_ANALOG_CHANNELS_CURRENT), dtype=np.float64)
         if self.hardware:
             boardIdentifier = str(deviceId)
         else:
@@ -84,7 +116,8 @@ class QArm():
         # if empty BSO, use defaults
 
         boardSpecificOptions = (
-            "j0_mode=0;j1_mode=0;j2_mode=0;j3_mode=0;"
+            f"j0_mode={self.jointMode[0]};j1_mode={self.jointMode[1]};"
+            f"j2_mode={self.jointMode[2]};j3_mode={self.jointMode[3]};"
             "gripper_mode=0;j0_profile_config=0;j0_profile_velocity=1.5708;"
             "j0_profile_acceleration=1.0472;j1_profile_config=0;"
             "j1_profile_velocity=1.5708;j1_profile_acceleration=1.0472;"
@@ -131,7 +164,7 @@ class QArm():
                                                       12,
                                                       np.array([8.89,8.89,8.89,8.89, 0.012, 0.012, 0.012, 0.012,10.23,10.23,10.23,10.23]))
                         print('setting PID gains')
-                    print('QArm configured in Position Mode.')
+                    print('QArm configured in ' + self._mode_name() + '.')
 
         except HILError as h:
             print(h.get_error_message())
@@ -243,6 +276,116 @@ class QArm():
             self.measJointSpeed = self.readOtherBuffer[5:10]
             self.measJointPWM = self.readOtherBuffer[15:20]
             self.measJointTemperature = self.readOtherBuffer[10:15]
+
+    def read_write_pwm(self, pwmCMD=np.zeros(4, dtype=np.float64),
+                        phiCMD=np.zeros(4, dtype=np.float64),
+                        gprCMD=np.zeros(1, dtype=np.float64),
+                        baseLED=np.array([1, 0, 0], dtype=np.float64)):
+        """
+        Writes PWM commands to joints in PWM Mode, position commands to
+        joints in Position Mode, and gripper and LED commands. Then reads
+        all measurements.
+
+        Parameters
+        ----------
+        pwmCMD : numpy.ndarray, optional
+            PWM duty cycle for joints 1 to 4 as a 4x1 numpy array, from -1 to 1
+            (-1 is about -12 V, 1 is about +12 V). Defaults to zeros.
+            Only used by joints in PWM mode.
+        phiCMD : numpy.ndarray, optional
+            Angular position of joints 1 to 4 as a 4x1 numpy array. Defaults to zeros.
+            Only used by joints in Position mode.
+        gprCMD : numpy.ndarray, optional
+            Gripper position as a 1x1 numpy array. Defaults to zeros.
+        baseLED : numpy.ndarray, optional
+            Base RGB LED state as a 3x1 numpy array. Defaults to red: [1, 0, 0].
+
+        Notes
+        -----
+        Updates the same measurement variables as `read_write_std`.
+        """
+
+        # Fill the write buffer in channel order
+        self.writeOtherBufferPWM[0:4] = phiCMD
+        self.writeOtherBufferPWM[4] = np.clip(gprCMD, 0.1, 0.9) # Saturate gripper between 0.1 (open) and 0.9 (close)
+        self.writeOtherBufferPWM[5:9] = np.clip(pwmCMD, -1.0, 1.0) # Saturate PWM between -1 and 1
+        self.writeOtherBufferPWM[9:] = baseLED
+
+        # IO
+        try:
+            self.card.write(None, 0,
+                            None, 0,
+                            None, 0,
+                            self.WRITE_OTHER_CHANNELS_PWM, len(self.WRITE_OTHER_CHANNELS_PWM),
+                            None,
+                            None,
+                            None,
+                            self.writeOtherBufferPWM)
+
+            self.read_std()
+
+        except HILError as h:
+            print(h.get_error_message())
+
+    def read_write_current(self, currentCMD=0.0,
+                        phiCMD=np.zeros(4, dtype=np.float64),
+                        gprCMD=np.zeros(1, dtype=np.float64),
+                        baseLED=np.array([1, 0, 0], dtype=np.float64)):
+        """
+        Writes a current command to the wrist (in Current Mode), position
+        commands to the other joints (in Position Mode), and gripper and LED
+        commands. Then reads all measurements.
+
+        Parameters
+        ----------
+        currentCMD : float, optional
+            Wrist motor current in Amps. Defaults to 0.
+        phiCMD : numpy.ndarray, optional
+            Angular position of joints 1 to 4 as a 4x1 numpy array. Defaults to zeros.
+            Only used by joints in Position mode.
+        gprCMD : numpy.ndarray, optional
+            Gripper position as a 1x1 numpy array. Defaults to zeros.
+        baseLED : numpy.ndarray, optional
+            Base RGB LED state as a 3x1 numpy array. Defaults to red: [1, 0, 0].
+
+        Notes
+        -----
+        Updates the same measurement variables as `read_write_std`.
+        """
+
+        # Wrist current goes to its own analog channel
+        self.writeAnalogBufferCurrent[0] = currentCMD
+
+        # Everything else uses the same channels as PWM Mode, with no PWM
+        self.writeOtherBufferPWM[0:4] = phiCMD
+        self.writeOtherBufferPWM[4] = np.clip(gprCMD, 0.1, 0.9) # Saturate gripper between 0.1 (open) and 0.9 (close)
+        self.writeOtherBufferPWM[5:9] = 0.0
+        self.writeOtherBufferPWM[9:] = baseLED
+
+        # IO
+        try:
+            self.card.write(self.WRITE_ANALOG_CHANNELS_CURRENT, len(self.WRITE_ANALOG_CHANNELS_CURRENT),
+                            None, 0,
+                            None, 0,
+                            self.WRITE_OTHER_CHANNELS_PWM, len(self.WRITE_OTHER_CHANNELS_PWM),
+                            self.writeAnalogBufferCurrent,
+                            None,
+                            None,
+                            self.writeOtherBufferPWM)
+
+            self.read_std()
+
+        except HILError as h:
+            print(h.get_error_message())
+
+    def _mode_name(self):
+        """Returns a short description of the joint modes, for printing."""
+        if self.jointMode == [0, 0, 0, 0]:
+            return 'Position Mode'
+        elif self.jointMode == [1, 1, 1, 1]:
+            return 'PWM Mode'
+        else:
+            return 'Mixed Mode (base, shoulder, elbow, wrist = ' + str(self.jointMode) + ')'
 
     def write_position(self, phiCMD=np.zeros(4, dtype=np.float64),
                         gprCMD=np.zeros(1, dtype=np.float64) ):
