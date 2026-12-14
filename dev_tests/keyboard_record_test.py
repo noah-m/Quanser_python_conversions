@@ -1,22 +1,30 @@
-#-----------------------------------------------------------------------------#
-#------------------Skills Progression 0 - Play--------------------------------#
-#-----------------------------------------------------------------------------#
-#---------------------------Lab 1 - QArm -------------------------------------#
-#-----------------------------------------------------------------------------#
+# Keyboard record test (not a lab, not delivered to Quanser)
+#
+# Quick check that hal/content/qarm.py works on a real QArm or the digital twin.
+# Started as Evan's port of Quanser's QArm Mini sp0 play.py to the QArm.
+#
+# How to use:
+#   - Tap 1, 2, 3 or 4 to pick a joint, then hold UP or DOWN to move it
+#   - Hold SPACE to record the end-effector position
+#   - Press Ctrl+C to stop. A 3D plot and a joint plot appear, and the
+#     recorded points are saved to end_effector_data.csv
+#
+# Set hardware below: 1 for the real arm, 0 for the digital twin.
 
 # imports
 import numpy as np
 from pal.products.qarm import QArm
 from hal.products.qarm import QArmUtilities
-from hal.content.qarm import QArmKeyboardNavigator, DataIO, PlotData # I need to figure how to register this file
+from hal.content.qarm import QArmKeyboardNavigator, DataIO, PlotData
 from pal.utilities.keyboard import QKeyboard
 from pal.utilities.timing import QTimer
 
 # Setup
 poseData, jointData, timeData  = [], [], []
 kbd         = QKeyboard()
-myArm       = QArm(hardware=1, readMode = 0)
-kbdNav      = QArmKeyboardNavigator(keyboardDriver=kbd, initialPose=myArm.HOME_POSE)
+hardware    = 1
+myArm       = QArm(hardware=hardware, readMode=0)
+kbdNav      = QArmKeyboardNavigator(keyboard=kbd, initialPose=myArm.HOME_POSE)
 myArmMath   = QArmUtilities()
 timer       = QTimer(sampleRate=30.0, totalTime=300.0)
 
