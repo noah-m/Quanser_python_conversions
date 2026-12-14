@@ -4,8 +4,6 @@
 # while monitoring real-time joint positions, velocities, currents, PWM, and temperatures on a MultiScope.
 
 # region: Python level imports
-import os
-import sys
 import time
 import signal
 from threading import Thread
@@ -17,16 +15,8 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt, QTimer
 
-from hal.products.qarm import QArmUtilities
-from hal.content.qarm import QArmKeyboardNavigator, DataIO, PlotData
-
-# Ensure modified_library is discoverable from any directory
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..'))
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
-
-from modified_library.scope import Scope, XYScope, MultiScope, TYAxis
-from modified_library.qarm import QArm
+from pal.utilities.scope import MultiScope
+from pal.products.qarm import QArm
 # endregion
 
 
