@@ -327,6 +327,28 @@ class PlotData():
         plt.show()
 
     @staticmethod
+    def plot2DPositionCurves(data, timeData):
+        '''
+        Plots end-effector X, Y and Z on one time axis. Use to find the
+        largest and smallest X, Y and Z the end-effector reached.
+        '''
+        if not data or not timeData:
+            print('Plot 2D position curves: no data recorded.')
+            return
+        fig, ax = plt.subplots(layout='constrained')
+        plotData = np.asarray(data)
+        plotData = plotData.transpose()
+        ax.plot(timeData, plotData[0], 'blue', label='X')
+        ax.plot(timeData, plotData[1], 'red', label='Y')
+        ax.plot(timeData, plotData[2], 'green', label='Z')
+        ax.set_title('End-Effector Position')
+        ax.set_xlabel('time (s)')
+        ax.set_ylabel('position (m)')
+        ax.legend()
+        ax.grid(True)
+        plt.show()
+
+    @staticmethod
     def plot2D2JointCurves(dataCmd, dataMeas, timeData):
         '''
         Plots a pair of joint data curves on a time axis. Use to compare
