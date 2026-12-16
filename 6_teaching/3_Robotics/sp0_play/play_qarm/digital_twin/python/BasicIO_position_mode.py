@@ -1,7 +1,15 @@
-# TEAM: QArm Basic I/O (Position Mode) - Digital Twin
-
-# TEAM: Control joint angles and gripper positions of the QArm virtual twin via a PyQt GUI panel,
-# while monitoring real-time joint positions, velocities, currents, PWM, and temperatures on a MultiScope.
+# QArm Basic I/O (Position Mode) - Digital Twin
+#
+# Drive the QArm in position mode from the keyboard and watch the joints on a
+# live scope. Used to find each joint's positive direction and its limits,
+# operate the gripper and the base LED, and check that the joints follow a
+# smooth oscillating command.
+#
+# Click the control panel first so it receives your key presses, then:
+#   1, 2, 3, 4     select the base, shoulder, elbow or wrist
+#   UP / DOWN      move the selected joint (hold the key)
+#   Ctrl+C or closing the control panel stops the program.
+# When it stops, a 3D plot shows where the end-effector went.
 
 # region: Python level imports
 import time
@@ -11,34 +19,30 @@ import numpy as np
 
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QCheckBox, QLineEdit, QSlider
+    QLabel, QCheckBox, QSlider, QPushButton
 )
 from PyQt6.QtCore import Qt, QTimer
 
 from pal.utilities.scope import MultiScope
 from pal.products.qarm import QArm
+from hal.products.qarm import QArmUtilities
+from hal.content.qarm import PlotData
 # endregion
 
 
 # region: Scope constants
-# TEAM: Define any constants needed for using the quanser scope here. Leave blank if not using the scope.
 scopeFps = 30
 scopeBufferSize = 500
 scopeTimeWindow = 5.0
 
-# Fixed Y-axis limits prevent misleading micro-scale auto-zooming around near-zero values
-# Only phiLim, gripperLim, and tempLim are currently used (As the values tend to sit within a consistent range and order of magnitude)
-phiLim = [-1.6, 1.6]          # Angular position limits (rad)
-phiDotLim = [-5.0, 5.0]       # Angular speed limits (rad/s)
-currentLim = [-1.0, 1.0]      # Motor current limits (A)
-gripperLim = [0.0, 1.0]       # Gripper position limits (0.0 open - 1.0 closed)
-pwmLim = [-0.05, 0.05]          # PWM duty cycle limits
+# Fixed Y-axis limits stop the plots zooming in on tiny values near zero
+phiLim = [-3.2, 3.2]          # Joint angle limits (rad)
+gripperLim = [0.0, 1.0]       # Gripper position (0 open, 1 closed)
 tempLim = [15.0, 40.0]        # Motor temperature limits (°C)
 # endregion
 
 
-# region: Scope setup or Probe/Observer setup (pick one)
-# TEAM: Setup any scopes or probes/observers needed for your experiment here. Leave blank if not using the scope.
+# region: Scope setup
 multiScope = MultiScope(
     rows=2,
     cols=3,
@@ -47,39 +51,39 @@ multiScope = MultiScope(
     bufferSize=scopeBufferSize
 )
 
-# Axis 0: Phi (angular position)
+# Axis 0: Joint angles
 multiScope.addAxis(row=0, col=0, timeWindow=scopeTimeWindow, yLabel='Phi (rad)', yLim=phiLim)
 multiScope.axes[0].attachSignal(name='basePhi')
 multiScope.axes[0].attachSignal(name='shoulderPhi')
 multiScope.axes[0].attachSignal(name='elbowPhi')
 multiScope.axes[0].attachSignal(name='wristPhi')
 
-# Axis 1: Phi Dot (angular speed)
+# Axis 1: Joint speeds
 multiScope.addAxis(row=0, col=1, timeWindow=scopeTimeWindow, yLabel='Phi dot (rad/s)')
 multiScope.axes[1].attachSignal(name='basePhiDot')
 multiScope.axes[1].attachSignal(name='shoulderPhiDot')
 multiScope.axes[1].attachSignal(name='elbowPhiDot')
 multiScope.axes[1].attachSignal(name='wristPhiDot')
 
-# Axis 2: Current
+# Axis 2: Motor currents
 multiScope.addAxis(row=0, col=2, timeWindow=scopeTimeWindow, yLabel='Current (A)')
 multiScope.axes[2].attachSignal(name='baseCurrent')
 multiScope.axes[2].attachSignal(name='shoulderCurrent')
 multiScope.axes[2].attachSignal(name='elbowCurrent')
 multiScope.axes[2].attachSignal(name='wristCurrent')
 
-# Axis 3: Gripper Position
+# Axis 3: Gripper position (measured)
 multiScope.addAxis(row=1, col=0, timeWindow=scopeTimeWindow, yLabel='Gripper Position', yLim=gripperLim)
 multiScope.axes[3].attachSignal(name='gripperPosition')
 
-# Axis 4: PWM
+# Axis 4: PWM the built-in controllers are applying
 multiScope.addAxis(row=1, col=1, timeWindow=scopeTimeWindow, yLabel='PWM')
 multiScope.axes[4].attachSignal(name='basePWM')
 multiScope.axes[4].attachSignal(name='shoulderPWM')
 multiScope.axes[4].attachSignal(name='elbowPWM')
 multiScope.axes[4].attachSignal(name='wristPWM')
 
-# Axis 5: Temperature
+# Axis 5: Motor temperatures
 multiScope.addAxis(row=1, col=2, timeWindow=scopeTimeWindow, yLabel='Temperature (°C)', yLim=tempLim)
 multiScope.axes[5].attachSignal(name='baseTemp')
 multiScope.axes[5].attachSignal(name='shoulderTemp')
@@ -89,151 +93,221 @@ multiScope.axes[5].attachSignal(name='wristTemp')
 
 
 # region: Experiment constants
-# TEAM Define any constants needed for your experiment here. This is ideally where students change values and see the result based on the lab
+hardwareMode = 0            # 0 for the digital twin, 1 for the real QArm
+readMode = 0                # 0 for immediate I/O, 1 for task-based I/O
 
-hardwareMode = 0            # 0 for Virtual QArm (Digital Twin), 1 for Physical Hardware
-readMode = 0                # 0 for Immediate I/O, 1 for Task-based I/O
-target_sweep = 0.5          # Oscillation amplitude in radians
-oscillationPeriod = 3.0     # Time in seconds between oscillation direction flips
-scopeSampleInterval = 0.02  # Sampling rate for scope data collection (50 Hz)
-defaultLedColor = [0, 1, 0] # Base LED color (Green)
+jointSpeed = 30 * np.pi/180 # how fast a joint moves while UP or DOWN is held (rad/s)
+
+# Oscillation, as in Quanser's Simulink model: a smooth sine wave
+oscAmplitude = np.pi/8      # 22.5 degrees
+oscFrequency = 0.25         # Hz (one full cycle every 4 s)
+
+scopeSampleInterval = 0.02  # how often the scope is sampled (50 Hz)
+
+# Base LED colours, as [red, green, blue] from 0 to 1
+ledColours = {
+    'Red':    [1, 0, 0],
+    'Green':  [0, 1, 0],
+    'Blue':   [0, 0, 1],
+    'Yellow': [1, 1, 0],
+    'White':  [1, 1, 1],
+    'Off':    [0, 0, 0],
+}
 # endregion
 
 
 # region: Main Loop
-# TEAM: Implement the main code for your experiment here. Use comments to guide students through the steps needed to complete the lab.
 
-# 1. Kill switch setup for clean exit on Ctrl+C
-KILL_THREAD = False
-def sig_handler(*args):
-    global KILL_THREAD
-    KILL_THREAD = True
-signal.signal(signal.SIGINT, sig_handler)
-
-# 2. Hardware / Digital Twin Initialization
+## Section A - Connect to the arm
 myArm = QArm(hardware=hardwareMode, readMode=readMode)
-desired_joint_pos = [0.0, 0.0, 0.0, 0.0]
-desired_LED_color = list(defaultLedColor)
-myArm.read_write_std(desired_joint_pos, baseLED=desired_LED_color)
+armMath = QArmUtilities()
 
-# 3. Background Data Collection Thread
+# Start the commands from where the arm is now, so it doesn't jump
+myArm.read_std()
+jogPosition = np.array(myArm.measJointPosition[0:4])
+jogPosition = np.clip(jogPosition, QArm.LIMITS_MIN, QArm.LIMITS_MAX)
+
+phiCmd = np.copy(jogPosition)   # what is sent to the arm each step
+selectedJoint = 0               # 0 base, 1 shoulder, 2 elbow, 3 wrist
+heldKeys = set()                # keys currently held down
+ledColour = list(ledColours['Green'])
+oscStartTime = [None, None, None, None]   # when each joint started oscillating
+poseData = []                   # end-effector positions, for the 3D plot
+
+## Section B - Sample the arm for the scope in the background
+KILL_THREAD = False
+
 def scope_loop():
-    """Samples hardware values and pushes them to the MultiScope plots."""
     t0 = time.time()
-
     while not KILL_THREAD:
         t = time.time() - t0
-        phi = np.array(myArm.measJointPosition)
-        phidot = np.array(myArm.measJointSpeed)
-        current = np.array(myArm.measJointCurrent)
-        gripperPosition = myArm.writeOtherBuffer[4]
-        pwm = np.array(myArm.measJointPWM)
-        temp = np.array(myArm.measJointTemperature)
-
-        multiScope.axes[0].sample(t, phi)
-        multiScope.axes[1].sample(t, phidot)
-        multiScope.axes[2].sample(t, current)
-        multiScope.axes[3].sample(t, gripperPosition)
-        multiScope.axes[4].sample(t, pwm)
-        multiScope.axes[5].sample(t, temp)
-
-
+        multiScope.axes[0].sample(t, np.array(myArm.measJointPosition[0:4]))
+        multiScope.axes[1].sample(t, np.array(myArm.measJointSpeed[0:4]))
+        multiScope.axes[2].sample(t, np.array(myArm.measJointCurrent[0:4]))
+        multiScope.axes[3].sample(t, myArm.measJointPosition[4])
+        multiScope.axes[4].sample(t, np.array(myArm.measJointPWM[0:4]))
+        multiScope.axes[5].sample(t, np.array(myArm.measJointTemperature[0:4]))
         time.sleep(scopeSampleInterval)
 
 thread = Thread(target=scope_loop, daemon=True)
 thread.start()
 
-# 4. PyQt6 Custom Control Panel
+## Section C - Control panel
 app = QApplication.instance()
 if app is None:
     app = QApplication([])
 
-control_window = QWidget()
-control_window.setWindowTitle("QArm Control Panel")
-control_window.resize(400, 300)
+jointNames = ['Base', 'Shoulder', 'Elbow', 'Wrist']
+jointKeys = [Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4]
 
-main_layout = QVBoxLayout()
-control_window.setLayout(main_layout)
 
-title_label = QLabel("<b>Joint Angles & Oscillation Control</b>")
-title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-main_layout.addWidget(title_label)
+class ControlPanel(QWidget):
+    '''Keeps track of which keys are held down while this window is selected.'''
 
-joint_toggles = []
-joint_entries = []
+    def keyPressEvent(self, event):
+        global selectedJoint
+        if event.isAutoRepeat():
+            return
+        if event.key() in jointKeys:
+            selectedJoint = jointKeys.index(event.key())
+        heldKeys.add(event.key())
 
-# Build the 4 rows for joint angles and oscillation toggles
+    def keyReleaseEvent(self, event):
+        if event.isAutoRepeat():
+            return
+        heldKeys.discard(event.key())
+
+    def focusOutEvent(self, event):
+        # If the window loses focus, a held key would never be released
+        heldKeys.clear()
+
+    def closeEvent(self, event):
+        app.quit()
+
+
+panel = ControlPanel()
+panel.setWindowTitle('QArm Control Panel (Position Mode)')
+panel.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+layout = QVBoxLayout()
+panel.setLayout(layout)
+
+helpLabel = QLabel(
+    '<b>Click here first.</b> Keys 1-4 select a joint, '
+    'hold UP / DOWN to move it.'
+)
+helpLabel.setWordWrap(True)
+layout.addWidget(helpLabel)
+
+# One row per joint: its command, and a box to make it oscillate
+jointLabels = []
+oscBoxes = []
 for i in range(4):
-    row_layout = QHBoxLayout()
-    row_layout.addWidget(QLabel(f"Joint {i}:"))
+    row = QHBoxLayout()
+    label = QLabel()
+    label.setMinimumWidth(260)
+    row.addWidget(label)
+    box = QCheckBox('Oscillate')
+    box.setFocusPolicy(Qt.FocusPolicy.NoFocus)   # keep key presses on the panel
+    row.addWidget(box)
+    layout.addLayout(row)
+    jointLabels.append(label)
+    oscBoxes.append(box)
 
-    toggle = QCheckBox("Oscillate")
-    row_layout.addWidget(toggle)
-    joint_toggles.append(toggle)
+# Gripper slider, 0 (open) to 100 (closed)
+gripRow = QHBoxLayout()
+gripRow.addWidget(QLabel('Gripper:'))
+gripperSlider = QSlider(Qt.Orientation.Horizontal)
+gripperSlider.setRange(0, 100)
+gripperSlider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+gripRow.addWidget(gripperSlider)
+layout.addLayout(gripRow)
 
-    entry = QLineEdit("0.0")
-    row_layout.addWidget(entry)
-    joint_entries.append(entry)
+# Base LED colour buttons
+def set_led(colour):
+    ledColour[0:3] = colour
 
-    main_layout.addLayout(row_layout)
+ledRow = QHBoxLayout()
+ledRow.addWidget(QLabel('Base LED:'))
+for name in ledColours:
+    button = QPushButton(name)
+    button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    # (c=... makes each button remember its own colour)
+    button.clicked.connect(lambda checked, c=ledColours[name]: set_led(c))
+    ledRow.addWidget(button)
+layout.addLayout(ledRow)
 
-# Build Gripper Control row (0-100 mapped to 0.0-1.0)
-grip_layout = QHBoxLayout()
-grip_layout.addWidget(QLabel("Gripper:"))
-gripper_slider = QSlider(Qt.Orientation.Horizontal)
-gripper_slider.setRange(0, 100)
-gripper_slider.setValue(0)
-grip_layout.addWidget(gripper_slider)
+panel.show()
+panel.activateWindow()
 
-main_layout.addLayout(grip_layout)
-control_window.show()
-
-# 5. Periodic Control Loop via QTimer
-last_move_t = time.time()
-direction_multiplier = 1
+## Section D - Control step, run 30 times a second
+lastTime = time.time()
 
 def control_step():
-    global direction_multiplier, last_move_t
+    global lastTime
+    try:
+        now = time.time()
+        dt = now - lastTime
+        lastTime = now
 
-    # Step A: Update oscillation direction if period has elapsed
-    now = time.time()
-    if now - last_move_t > oscillationPeriod:
-        direction_multiplier *= -1
-        last_move_t = now
+        # Move the selected joint while UP or DOWN is held, within its limits
+        if Qt.Key.Key_Up in heldKeys:
+            jogPosition[selectedJoint] += jointSpeed * dt
+        elif Qt.Key.Key_Down in heldKeys:
+            jogPosition[selectedJoint] -= jointSpeed * dt
+        jogPosition[:] = np.clip(jogPosition, QArm.LIMITS_MIN, QArm.LIMITS_MAX)
 
-    # Step B: Read GUI inputs and form position command
-    for i in range(4):
-        try:
-            target_val = float(joint_entries[i].text())
-        except ValueError:
-            target_val = 0.0
+        # Each joint either holds its jog position or oscillates around it.
+        # The sine starts at zero when the box is ticked, so nothing jumps.
+        for i in range(4):
+            if oscBoxes[i].isChecked():
+                if oscStartTime[i] is None:
+                    oscStartTime[i] = now
+                tOsc = now - oscStartTime[i]
+                phiCmd[i] = jogPosition[i] + oscAmplitude * np.sin(2*np.pi*oscFrequency*tOsc)
+            else:
+                oscStartTime[i] = None
+                phiCmd[i] = jogPosition[i]
 
-        if joint_toggles[i].isChecked():
-            desired_joint_pos[i] = target_sweep * direction_multiplier
-        else:
-            desired_joint_pos[i] = target_val
+        gripperCmd = gripperSlider.value() / 100.0
 
-    gripper_val = gripper_slider.value() / 100.0
+        # Send the commands and read the arm
+        myArm.read_write_std(phiCMD=phiCmd, gprCMD=gripperCmd, baseLED=ledColour)
 
-    # Step C: Send position commands and read latest hardware telemetry EVERY tick (30 Hz)
-    myArm.read_write_std(
-        desired_joint_pos,
-        gprCMD=gripper_val,
-        baseLED=desired_LED_color
-    )
+        # Record where the end-effector is, for the plot at the end
+        p4, R04 = armMath.forward_kinematics(np.array(myArm.measJointPosition[0:4]))
+        poseData.append(p4)
 
-    # Step D: Refresh MultiScope plots
-    MultiScope.refreshAll()
+        # Update the labels
+        for i in range(4):
+            marker = '>' if i == selectedJoint else '  '
+            jointLabels[i].setText(
+                f'{marker} {i+1} {jointNames[i]}: {phiCmd[i]:+.3f} rad '
+                f'({np.degrees(phiCmd[i]):+.1f}°)'
+            )
 
-# 6. Start Qt Timer and Event Loop
+        MultiScope.refreshAll()
+
+    except Exception as error:
+        # Stop cleanly instead of carrying on with a half-run step
+        print('Error in control step:', error)
+        app.quit()
+
 timer = QTimer()
 timer.timeout.connect(control_step)
 timer.start(int(1000 / scopeFps))
 
-app.exec()
+# Ctrl+C in the terminal stops the program
+signal.signal(signal.SIGINT, lambda *args: app.quit())
 
-# 7. Clean Shutdown
-KILL_THREAD = True
-myArm.terminate()
-print("\nShutting down gracefully...")
+try:
+    app.exec()
+finally:
+    ## Section E - Shut down, then plot
+    KILL_THREAD = True
+    timer.stop()
+    myArm.terminate()   # in position mode the arm holds its last position
+    print('Shut down.')
+
+    plotter = PlotData()
+    plotter.plot3D1Curve(poseData)
 # endregion

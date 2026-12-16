@@ -1,7 +1,10 @@
-# TEAM: QArm Play (PWM Mode) - Hardware Sequential Joint Direction Verification
+# QArm Play (PWM Mode) - QArm Hardware
 
-# TEAM: In PWM mode on hardware, Student A firmly holds the QArm at the gripper motor to feel joint torque and prevent gravity fall,
-# while Student B monitors the UI and presses SPACE to run sequential ±1 PWM actuation for each joint to verify direction conventions.
+# Two students: Student A firmly holds the QArm at the gripper motor (in PWM mode
+# nothing holds the arm up). Student B clicks the control panel and HOLDS SPACE.
+# While Space is held, each joint in turn gets +10% then -10% PWM for 2 s, so
+# Student A feels which way it pushes. Letting go of Space sets every joint to
+# 0 PWM at once. Ctrl+C or closing the control panel stops the program.
 
 # region: Python level imports
 import time
@@ -22,7 +25,6 @@ from pal.products.qarm import QArm
 
 
 # region: Scope constants
-# TEAM: Define any constants needed for using the quanser scope here. Leave blank if not using the scope.
 scopeFps = 30
 scopeBufferSize = 500
 scopeTimeWindow = 5.0
@@ -37,7 +39,6 @@ tempLim = [20.0, 50.0]        # Motor temperature limits (°C)
 
 
 # region: Scope setup or Probe/Observer setup (pick one)
-# TEAM: Setup any scopes or probes/observers needed for your experiment here. Leave blank if not using the scope.
 multiScope = MultiScope(
     rows=2,
     cols=3,
@@ -84,7 +85,6 @@ multiScope.axes[4].attachSignal(name='wristTemp')
 
 
 # region: Experiment constants
-# TEAM: Define any constants needed for your experiment here. This is ideally where students change values and see the result based on the lab
 
 hardwareMode = 1            # 1 for Physical Hardware, 0 for Virtual Digital Twin
 readMode = 0                # 0 for Immediate I/O, 1 for Task-based I/O
@@ -114,14 +114,9 @@ SEQUENCE_STEPS = [
 
 
 # region: Main Loop
-# TEAM: Implement the main code for your experiment here. Use comments to guide students through the steps needed to complete the lab.
 
 # Kill switch setup for clean exit on Ctrl+C
 KILL_THREAD = False
-def sig_handler(*args):
-    global KILL_THREAD
-    KILL_THREAD = True
-signal.signal(signal.SIGINT, sig_handler)
 
 # Hardware Initialization in PWM Mode
 # WARNING: When in PWM mode on hardware, joint motors are in open-loop voltage control.
@@ -155,7 +150,7 @@ def scope_loop():
 thread = Thread(target=scope_loop, daemon=True)
 thread.start()
 
-# PyQt6 Custom Control Panel with Spacebar Toggle and Joint Direction Displays
+# PyQt6 control panel: hold Space to run the sequence
 app = QApplication.instance()
 if app is None:
     app = QApplication([])
@@ -166,18 +161,34 @@ current_step_idx = -1
 step_start_time = 0.0
 
 class PWMControlWindow(QWidget):
-    """Control window that intercepts Spacebar key presses to toggle the sequence."""
+    """Control window: holding Space runs the sequence, letting go stops it."""
     def __init__(self):
         super().__init__()
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def keyPressEvent(self, event: QKeyEvent):
+        # Ignore the repeated presses the keyboard sends while a key is held
+        if event.isAutoRepeat():
+            return
         if event.key() == Qt.Key.Key_Space:
-            toggle_sequence()
+            start_sequence()
         elif event.key() == Qt.Key.Key_Escape:
             stop_sequence("STOPPED (Escape Key)")
         else:
             super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event: QKeyEvent):
+        if event.isAutoRepeat():
+            return
+        if event.key() == Qt.Key.Key_Space:
+            stop_sequence("STOPPED (Space released, all joints 0 PWM)")
+
+    def focusOutEvent(self, event):
+        # If the window loses focus we would never see Space being released
+        stop_sequence("STOPPED (control panel lost focus)")
+
+    def closeEvent(self, event):
+        app.quit()
 
 control_window = PWMControlWindow()
 control_window.setWindowTitle("QArm PWM Hardware Teleoperation — Direction Verification")
@@ -207,15 +218,15 @@ safety_text = QLabel(
     "<b>⚠️ SAFETY INSTRUCTIONS (2-Person Team):</b><br>"
     "• <b>Student A:</b> Firmly hold the QArm at the gripper motor. In PWM mode, the arm will <b>not</b> "
     "hold position against gravity without support!<br>"
-    "• <b>Student B:</b> Press <b>SPACE</b> or click the button below to start the sequence. "
-    "Press <b>SPACE</b> again at any time to <b>immediately stop</b> all actuation."
+    "• <b>Student B:</b> Click this window, then <b>hold SPACE</b> to run the sequence. "
+    "<b>Let go of SPACE</b> at any time to <b>immediately stop</b> all actuation."
 )
 safety_text.setWordWrap(True)
 safety_layout.addWidget(safety_text)
 main_layout.addWidget(safety_frame)
 
 # Main Status Banner
-status_banner = QLabel("READY — Press SPACE to Start Sequence")
+status_banner = QLabel("READY — Hold SPACE to run the sequence")
 status_banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
 status_banner.setStyleSheet("""
     QLabel {
@@ -319,7 +330,8 @@ time_label.setStyleSheet("color: #aaaaaa; font-size: 11px;")
 main_layout.addWidget(time_label)
 
 # Big Start / Stop Button
-btn_toggle = QPushButton("▶ Start Sequence (Press SPACE)")
+btn_toggle = QPushButton("Hold SPACE to run the sequence")
+btn_toggle.setEnabled(False)   # shows the state only; Space does the work
 btn_toggle.setFixedHeight(45)
 btn_toggle.setStyleSheet("""
     QPushButton {
@@ -386,7 +398,7 @@ def start_sequence():
             border-radius: 6px; padding: 10px;
         }
     """)
-    btn_toggle.setText("⏹ STOP Sequence (Press SPACE)")
+    btn_toggle.setText("Running: let go of SPACE to stop")
     btn_toggle.setStyleSheet("""
         QPushButton {
             background-color: #cc2222; color: white;
@@ -417,7 +429,7 @@ def stop_sequence(reason="STOPPED by User (All Joints 0.0 PWM)"):
             border-radius: 6px; padding: 10px;
         }
     """)
-    btn_toggle.setText("▶ Start Sequence (Press SPACE)")
+    btn_toggle.setText("Hold SPACE to run the sequence")
     btn_toggle.setStyleSheet("""
         QPushButton {
             background-color: #008844; color: white;
@@ -426,18 +438,13 @@ def stop_sequence(reason="STOPPED by User (All Joints 0.0 PWM)"):
         QPushButton:hover { background-color: #00aa55; }
     """)
     progress_bar.setValue(0)
-    progress_bar.setFormat("Idle (Press SPACE to start)")
+    progress_bar.setFormat("Idle (hold SPACE to start)")
     time_label.setText("Step Time: 0.0s / 2.0s")
     update_ui_cards(None, 0)
 
-def toggle_sequence():
-    """Toggles between starting and stopping the sequence."""
-    if sequence_active:
-        stop_sequence("STOPPED by User (All Joints 0.0 PWM)")
-    else:
-        start_sequence()
-
-btn_toggle.clicked.connect(toggle_sequence)
+# Buttons must not take the keyboard focus, or Space would press them
+btn_toggle.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+btn_stop.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 btn_stop.clicked.connect(lambda: stop_sequence("EMERGENCY STOP (All Joints 0.0 PWM)"))
 
 control_window.show()
@@ -445,56 +452,67 @@ control_window.show()
 # Periodic Control Loop via QTimer (30 FPS)
 def control_step():
     global sequence_active, current_step_idx, step_start_time
+    try:
+        now = time.time()
 
-    now = time.time()
+        if sequence_active and current_step_idx >= 0:
+            elapsed = now - step_start_time
+            time_label.setText(f"Step Time: {min(elapsed, step_duration):.1f}s / {step_duration:.1f}s")
 
-    if sequence_active and current_step_idx >= 0:
-        elapsed = now - step_start_time
-        time_label.setText(f"Step Time: {min(elapsed, step_duration):.1f}s / {step_duration:.1f}s")
+            # Check if current step duration expired
+            if elapsed >= step_duration:
+                current_step_idx += 1
 
-        # Check if current step duration expired
-        if elapsed >= step_duration:
-            current_step_idx += 1
+                if current_step_idx < len(SEQUENCE_STEPS):
+                    # Advance to next joint actuation
+                    step_start_time = now
+                    for j in range(4):
+                        desired_joint_pwm[j] = 0.0
 
-            if current_step_idx < len(SEQUENCE_STEPS):
-                # Advance to next joint actuation
-                step_start_time = now
-                for j in range(4):
-                    desired_joint_pwm[j] = 0.0
+                    joint_idx, dir_mult, label = SEQUENCE_STEPS[current_step_idx]
+                    desired_joint_pwm[joint_idx] = dir_mult * pwm_amplitude
 
-                joint_idx, dir_mult, label = SEQUENCE_STEPS[current_step_idx]
-                desired_joint_pwm[joint_idx] = dir_mult * pwm_amplitude
+                    status_banner.setText(f"ACTUATING: {label} (Signal: {dir_mult:+d})")
+                    progress_bar.setValue(current_step_idx + 1)
+                    progress_bar.setFormat(f"Step {current_step_idx + 1} / 8: {label}")
+                    update_ui_cards(joint_idx, dir_mult)
+                else:
+                    # All 8 steps completed! Cleanly finish sequence
+                    stop_sequence("SEQUENCE COMPLETE — Verified all 4 joints in both directions!")
 
-                status_banner.setText(f"ACTUATING: {label} (Signal: {dir_mult:+d})")
-                progress_bar.setValue(current_step_idx + 1)
-                progress_bar.setFormat(f"Step {current_step_idx + 1} / 8: {label}")
-                update_ui_cards(joint_idx, dir_mult)
-            else:
-                # All 8 steps completed! Cleanly finish sequence
-                stop_sequence("SEQUENCE COMPLETE — Verified all 4 joints in both directions!")
+        # Send physical PWM commands to arm and read sensor feedback
+        myArm.read_write_pwm(
+            desired_joint_pwm,
+            gprCMD=0.1,
+            baseLED=desired_LED_color
+        )
 
-    # Send physical PWM commands to arm and read sensor feedback
-    myArm.read_write_pwm(
-        desired_joint_pwm,
-        gprCMD=0.1,
-        baseLED=desired_LED_color
-    )
+        # Refresh MultiScope plots
+        MultiScope.refreshAll()
 
-    # Refresh MultiScope plots
-    MultiScope.refreshAll()
+    except Exception as error:
+        # Stop cleanly instead of carrying on with a half-run step
+        print('Error in control step:', error)
+        app.quit()
 
 # Start Qt Timer and Event Loop
 timer = QTimer()
 timer.timeout.connect(control_step)
 timer.start(int(1000 / scopeFps))
 
-app.exec()
+# Ctrl+C in the terminal stops the program
+signal.signal(signal.SIGINT, lambda *args: app.quit())
 
-# Clean Shutdown: Ensure 0 PWM sent to motors before terminating
-for j in range(4):
-    desired_joint_pwm[j] = 0.0
-myArm.read_write_pwm(desired_joint_pwm, gprCMD=0.1, baseLED=[1, 0, 0])
-KILL_THREAD = True
-myArm.terminate()
-print("\nShutting down gracefully...")
+try:
+    app.exec()
+finally:
+    # Clean shutdown: always send 0 PWM to the motors before disconnecting,
+    # even if the program stopped because of an error
+    KILL_THREAD = True
+    timer.stop()
+    for j in range(4):
+        desired_joint_pwm[j] = 0.0
+    myArm.read_write_pwm(desired_joint_pwm, gprCMD=0.1, baseLED=[1, 0, 0])
+    myArm.terminate()
+    print("\nShut down with 0 PWM.")
 # endregion
