@@ -4,11 +4,6 @@
 #-------------Lab 2 - Workspace Identification - Forward Kinematics-----------#
 #-----------------------------------------------------------------------------#
 
-# Forward kinematics of the QArm: given the four joint angles (phi), find the
-# position (p4) and orientation (R04) of the end-effector in the base frame.
-# Run this file on its own to check your answer for one set of joint angles.
-# workspace_identification.py imports qarm_forward_kinematics from this file.
-
 # region: Python level imports
 import numpy as np
 # endregion

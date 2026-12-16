@@ -1,14 +1,8 @@
-# QArm Basic I/O (PWM Mode) - Digital Twin
-#
-# Send PWM (voltage) commands straight to each joint of the virtual QArm and
-# watch the result on a live scope. With 0 PWM nothing holds the arm up, so it
-# slowly falls. Used to check each joint's positive direction in PWM mode and
-# to see how hard it is to hold a pose without a controller.
-#
-# PWM runs from -1 to +1 (-12 V to +12 V). The -/+ buttons apply 10% (0.1),
-# as in Quanser's Simulink model; the boxes take any value for the
-# "hold the home pose" step.
-# Ctrl+C or closing the control panel stops the program.
+#-----------------------------------------------------------------------------#
+#------------------Skills Progression 0 - Play--------------------------------#
+#-----------------------------------------------------------------------------#
+#-------------------PWM Mode - Virtual QArm-----------------------------------#
+#-----------------------------------------------------------------------------#
 
 # region: Python level imports
 import time

@@ -4,16 +4,6 @@
 #-----------Lab 2 - Workspace Identification - QArm Hardware------------------#
 #-----------------------------------------------------------------------------#
 
-# Move the QArm by hand and record where the end-effector goes. The recorded
-# points show the arm's workspace.
-#
-# The joints run in PWM mode with a command of 0, so the motors don't push
-# back. You will feel some resistance from the motors (back-emf), which damps
-# the motion and makes the arm safe to move by hand.
-#
-# Everything is recorded from start to stop, so both hands stay on the arm.
-# Press Ctrl+C in the terminal to stop, then plot and save the data.
-
 # region: Python level imports
 import numpy as np
 from pal.products.qarm import QArm
@@ -27,8 +17,7 @@ from forward_kinematics import qarm_forward_kinematics
 sampleRate = 30.0       # loop rate (Hz)
 runTime    = 300.0      # the script stops by itself after this many seconds
 
-# The script stops if any joint moves faster than this (rad/s),
-# the same check as Quanser's Simulink model
+# The script stops if any joint moves faster than this (rad/s)
 maxJointSpeed = np.pi
 # endregion
 

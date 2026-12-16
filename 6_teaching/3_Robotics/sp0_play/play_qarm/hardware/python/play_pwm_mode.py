@@ -1,10 +1,8 @@
-# QArm Play (PWM Mode) - QArm Hardware
-
-# Two students: Student A firmly holds the QArm at the gripper motor (in PWM mode
-# nothing holds the arm up). Student B clicks the control panel and HOLDS SPACE.
-# While Space is held, each joint in turn gets +10% then -10% PWM for 2 s, so
-# Student A feels which way it pushes. Letting go of Space sets every joint to
-# 0 PWM at once. Ctrl+C or closing the control panel stops the program.
+#-----------------------------------------------------------------------------#
+#------------------Skills Progression 0 - Play--------------------------------#
+#-----------------------------------------------------------------------------#
+#-------------------PWM Mode - QArm Hardware----------------------------------#
+#-----------------------------------------------------------------------------#
 
 # region: Python level imports
 import time
@@ -90,16 +88,14 @@ hardwareMode = 1            # 1 for Physical Hardware, 0 for Virtual Digital Twi
 readMode = 0                # 0 for Immediate I/O, 1 for Task-based I/O
 jointMode = 1               # 1 for PWM Mode (open-loop voltage control)
 
-# Safe testing parameters matching Simulink model (play_pwm_mode.slx):
-# In Simulink, ±1 commands pass through a 10% gain block (0.10 duty cycle / ~1.2V)
+# Each step applies 10% PWM (about 1.2 V), a gentle push the holder can feel
 # so the arm exerts a gentle, easily palpable torque without moving aggressively.
 pwm_amplitude = 0.10        # 10% duty cycle (safe for manual holding)
-step_duration = 2.0         # Seconds per step (matches Simulink tsamp=2)
+step_duration = 2.0         # Seconds per step
 defaultLedColor = [0, 1, 0] # Base LED color (Green)
 scopeSampleInterval = 0.02  # 50 Hz background sampling rate
 
 # Sequential joint actuation sequence: (joint_index, direction_multiplier, display_label)
-# Matches Simulink system_766: Base +1, Base -1, Shoulder +1, Shoulder -1, Elbow +1, Elbow -1, Wrist +1, Wrist -1
 SEQUENCE_STEPS = [
     (0, +1, "Base Joint (+1)"),
     (0, -1, "Base Joint (-1)"),
@@ -243,7 +239,7 @@ status_banner.setStyleSheet("""
 """)
 main_layout.addWidget(status_banner)
 
-# Subsystem: "What is about to move?" (Matching Simulink system_761)
+# "What is about to move?" display
 subsys_group = QFrame()
 subsys_group.setObjectName("subsys")
 subsys_group.setStyleSheet("QFrame#subsys { background-color: #f2f2f2; border-radius: 6px; padding: 6px; }")

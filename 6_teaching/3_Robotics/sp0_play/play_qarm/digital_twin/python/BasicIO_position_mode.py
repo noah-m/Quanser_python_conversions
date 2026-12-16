@@ -1,15 +1,8 @@
-# QArm Basic I/O (Position Mode) - Digital Twin
-#
-# Drive the QArm in position mode from the keyboard and watch the joints on a
-# live scope. Used to find each joint's positive direction and its limits,
-# operate the gripper and the base LED, and check that the joints follow a
-# square-wave command.
-#
-# Click the control panel first so it receives your key presses, then:
-#   1, 2, 3, 4     select the base, shoulder, elbow or wrist
-#   UP / DOWN      move the selected joint (hold the key)
-#   Ctrl+C or closing the control panel stops the program.
-# When it stops, a 3D plot shows where the end-effector went.
+#-----------------------------------------------------------------------------#
+#------------------Skills Progression 0 - Play--------------------------------#
+#-----------------------------------------------------------------------------#
+#-------------------Position Mode - Virtual QArm------------------------------#
+#-----------------------------------------------------------------------------#
 
 # region: Python level imports
 import time
@@ -98,8 +91,7 @@ readMode = 0                # 0 for immediate I/O, 1 for task-based I/O
 
 jointSpeed = 30 * np.pi/180 # how fast a joint moves while UP or DOWN is held (rad/s)
 
-# Oscillation, as in Quanser's Simulink model: a square wave that steps
-# between +22.5 and -22.5 degrees around the joint's jog position
+# Square-wave oscillation around each joint's jog position
 oscAmplitude = np.pi/8      # 22.5 degrees
 oscFrequency = 0.25         # Hz (one full cycle every 4 s)
 
@@ -123,8 +115,7 @@ ledColours = {
 myArm = QArm(hardware=hardwareMode, readMode=readMode)
 armMath = QArmUtilities()
 
-# Start at the home pose (all joints at 0), as Quanser's model does.
-# The lab procedure has the arm placed at home before it is powered on.
+# Start at the home pose
 jogPosition = np.zeros(4, dtype=np.float64)
 
 phiCmd = np.copy(jogPosition)   # what is sent to the arm each step
@@ -223,11 +214,10 @@ gripperSlider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 gripRow.addWidget(gripperSlider)
 layout.addLayout(gripRow)
 
-# Base LED colour buttons
+# Base LED colour buttons, in two rows of three
 def set_led(colour):
     ledColour[0:3] = colour
 
-# Six buttons in two rows of three
 ledRow = QHBoxLayout()
 ledRow.addWidget(QLabel('Base LED:'))
 ledGrid = QGridLayout()
@@ -262,10 +252,7 @@ def control_step():
             jogPosition[selectedJoint] -= jointSpeed * dt
         jogPosition[:] = np.clip(jogPosition, QArm.LIMITS_MIN, QArm.LIMITS_MAX)
 
-        # One square wave for all joints, as in Quanser's model: +amplitude for
-        # the first half of each cycle, -amplitude for the second half. Joints
-        # that oscillate all step at the same moment, so the arm moves between
-        # two poses. Each joint oscillates around its jog position.
+        # One square wave, shared by every joint that oscillates
         if np.sin(2*np.pi*oscFrequency*(now - startTime)) >= 0:
             squareWave = oscAmplitude
         else:
@@ -289,7 +276,7 @@ def control_step():
         # Update the labels
         for i in range(4):
             if i == selectedJoint:
-                marker = '<b>&gt;</b>'          # a bold > marks the selected joint
+                marker = '<b>&gt;</b>'
             else:
                 marker = '&nbsp;&nbsp;'         # two spaces keep the rows lined up
             jointLabels[i].setText(
@@ -300,7 +287,6 @@ def control_step():
         MultiScope.refreshAll()
 
     except Exception as error:
-        # Stop cleanly instead of carrying on with a half-run step
         print('Error in control step:', error)
         app.quit()
 

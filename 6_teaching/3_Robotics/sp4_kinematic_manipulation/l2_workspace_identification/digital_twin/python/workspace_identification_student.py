@@ -4,15 +4,6 @@
 #-----------Lab 2 - Workspace Identification - Virtual QArm-------------------#
 #-----------------------------------------------------------------------------#
 
-# Drive the virtual QArm one joint at a time with the keyboard and record
-# where the end-effector goes. The recorded points show the arm's workspace.
-#
-# Keys:
-#   1, 2, 3, 4     select the base, shoulder, elbow or wrist
-#   UP / DOWN      move the selected joint
-#   SPACE (hold)   record the end-effector position
-#   Ctrl+C         stop, then plot and save the recorded data
-
 # region: Python level imports
 import numpy as np
 from pal.products.qarm import QArm
