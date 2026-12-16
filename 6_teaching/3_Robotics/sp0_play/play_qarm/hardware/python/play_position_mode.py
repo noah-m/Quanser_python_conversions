@@ -132,7 +132,7 @@ phiCmd = np.copy(jogPosition)   # what is sent to the arm each step
 selectedJoint = 0               # 0 base, 1 shoulder, 2 elbow, 3 wrist
 heldKeys = set()                # keys currently held down
 ledColour = list(ledColours['Green'])
-oscStartTime = [None, None, None, None]   # when each joint started oscillating
+startTime = time.time()         # the square wave's clock, shared by all joints
 poseData = []                   # end-effector positions, for the 3D plot
 
 ## Section B - Sample the arm for the scope in the background
@@ -263,20 +263,19 @@ def control_step():
             jogPosition[selectedJoint] -= jointSpeed * dt
         jogPosition[:] = np.clip(jogPosition, QArm.LIMITS_MIN, QArm.LIMITS_MAX)
 
-        # Each joint either holds its jog position or oscillates around it.
-        # The square wave is +amplitude for the first half of each cycle and
-        # -amplitude for the second half, counted from when the box is ticked.
+        # One square wave for all joints, as in Quanser's model: +amplitude for
+        # the first half of each cycle, -amplitude for the second half. Joints
+        # that oscillate all step at the same moment, so the arm moves between
+        # two poses. Each joint oscillates around its jog position.
+        if np.sin(2*np.pi*oscFrequency*(now - startTime)) >= 0:
+            squareWave = oscAmplitude
+        else:
+            squareWave = -oscAmplitude
+
         for i in range(4):
             if oscBoxes[i].isChecked():
-                if oscStartTime[i] is None:
-                    oscStartTime[i] = now
-                tOsc = now - oscStartTime[i]
-                if np.sin(2*np.pi*oscFrequency*tOsc) >= 0:
-                    phiCmd[i] = jogPosition[i] + oscAmplitude
-                else:
-                    phiCmd[i] = jogPosition[i] - oscAmplitude
+                phiCmd[i] = jogPosition[i] + squareWave
             else:
-                oscStartTime[i] = None
                 phiCmd[i] = jogPosition[i]
 
         gripperCmd = gripperSlider.value() / 100.0
