@@ -123,10 +123,9 @@ ledColours = {
 myArm = QArm(hardware=hardwareMode, readMode=readMode)
 armMath = QArmUtilities()
 
-# Start the commands from where the arm is now, so it doesn't jump
-myArm.read_std()
-jogPosition = np.array(myArm.measJointPosition[0:4])
-jogPosition = np.clip(jogPosition, QArm.LIMITS_MIN, QArm.LIMITS_MAX)
+# Start at the home pose (all joints at 0), as Quanser's model does.
+# The lab procedure has the arm placed at home before it is powered on.
+jogPosition = np.zeros(4, dtype=np.float64)
 
 phiCmd = np.copy(jogPosition)   # what is sent to the arm each step
 selectedJoint = 0               # 0 base, 1 shoulder, 2 elbow, 3 wrist
