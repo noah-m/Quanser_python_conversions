@@ -10,7 +10,7 @@ import signal
 import numpy as np
 
 from PyQt6.QtWidgets import (
-    QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel
+    QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QProgressBar
 )
 from PyQt6.QtCore import Qt, QTimer
 
@@ -142,6 +142,11 @@ panel.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 layout = QVBoxLayout()
 panel.setLayout(layout)
 
+titleLabel = QLabel('QArm PWM Direction Verification')
+titleLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
+titleLabel.setStyleSheet('font-size: 18px; font-weight: bold;')
+layout.addWidget(titleLabel)
+
 safetyLabel = QLabel(
     '<b>Two people.</b> Student A holds the arm at the gripper motor, because in '
     'PWM mode nothing holds it up. Student B clicks this window and holds SPACE '
@@ -177,6 +182,17 @@ cardStylePlus = 'background-color: #dcefff; color: #0055aa; border: 2px solid #0
 cardStyleMinus = 'background-color: #ffe0e0; color: #b00000; border: 2px solid #cc2222;'
 cardStyleShared = ' border-radius: 6px; padding: 8px; font-size: 14px; font-weight: bold;'
 
+# Progress through the sequence, and time spent on the current step
+progressBar = QProgressBar()
+progressBar.setRange(0, len(sequence))
+progressBar.setTextVisible(True)
+layout.addWidget(progressBar)
+
+stepTimeLabel = QLabel()
+stepTimeLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
+stepTimeLabel.setStyleSheet('color: #666666;')
+layout.addWidget(stepTimeLabel)
+
 panel.show()
 panel.activateWindow()
 
@@ -194,15 +210,25 @@ def control_step():
 
         if panel.spaceHeldSince is None:
             statusLabel.setText('Ready. Hold SPACE to run the sequence.')
+            progressBar.setValue(0)
+            progressBar.setFormat('Idle')
+            stepTimeLabel.setText('')
         else:
-            step = int((time.time() - panel.spaceHeldSince) / stepDuration)
+            heldTime = time.time() - panel.spaceHeldSince
+            step = int(heldTime / stepDuration)
             if step < len(sequence):
                 activeJoint, direction = sequence[step]
                 pwmCmd[activeJoint] = direction * pwmAmplitude
-                statusLabel.setText(f'Step {step+1} of {len(sequence)}, '
-                                    f'{jointNames[activeJoint]} {direction:+d}')
+                statusLabel.setText(f'{jointNames[activeJoint]} {direction:+d}')
+                progressBar.setValue(step + 1)
+                progressBar.setFormat(f'Step {step+1} of {len(sequence)}')
+                stepTime = heldTime - step * stepDuration
+                stepTimeLabel.setText(f'Step time {stepTime:.1f} s of {stepDuration:.1f} s')
             else:
                 statusLabel.setText('Sequence complete. Let go of SPACE.')
+                progressBar.setValue(len(sequence))
+                progressBar.setFormat('Done')
+                stepTimeLabel.setText('')
 
         # Send the commands and read the arm. The gripper stays open.
         myArm.read_write_pwm(pwmCMD=pwmCmd, gprCMD=0.1, baseLED=[0, 1, 0])
