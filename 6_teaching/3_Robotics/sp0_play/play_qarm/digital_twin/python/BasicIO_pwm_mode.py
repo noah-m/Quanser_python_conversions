@@ -7,12 +7,11 @@
 # region: Python level imports
 import time
 import signal
-from threading import Thread
 import numpy as np
 
 from PyQt6.QtWidgets import (
-    QApplication, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QLineEdit, QSlider, QPushButton
+    QApplication, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
+    QLabel, QDoubleSpinBox, QSlider, QPushButton
 )
 from PyQt6.QtCore import Qt, QTimer
 
@@ -22,15 +21,15 @@ from pal.products.qarm import QArm
 
 
 # region: Scope constants
-scopeFps = 30
+sampleRate = 30             # control steps per second
 scopeBufferSize = 500
 scopeTimeWindow = 5.0
 
-# Fixed Y-axis limits stop the plots zooming in on tiny values near zero
-phiLim = [-3.2, 3.2]          # Joint angle limits (rad)
-gripperLim = [0.0, 1.0]       # Gripper position (0 open, 1 closed)
-pwmLim = [-1.0, 1.0]          # PWM duty cycle
-tempLim = [15.0, 40.0]        # Motor temperature limits (°C)
+# Fixed y-axis limits stop the plots zooming in on tiny values near zero
+phiLim = [-3.2, 3.2]        # joint angles (rad)
+gripperLim = [0.0, 1.0]     # gripper position, 0 is open and 1 is closed
+pwmLim = [-1.0, 1.0]        # PWM duty cycle
+tempLim = [15.0, 40.0]      # motor temperatures (°C)
 # endregion
 
 
@@ -39,43 +38,43 @@ multiScope = MultiScope(
     rows=2,
     cols=3,
     title='QArm Measurements (PWM Mode)',
-    fps=scopeFps,
+    fps=sampleRate,
     bufferSize=scopeBufferSize
 )
 
-# Axis 0: Joint angles
+# Joint angles
 multiScope.addAxis(row=0, col=0, timeWindow=scopeTimeWindow, yLabel='Phi (rad)', yLim=phiLim)
 multiScope.axes[0].attachSignal(name='basePhi')
 multiScope.axes[0].attachSignal(name='shoulderPhi')
 multiScope.axes[0].attachSignal(name='elbowPhi')
 multiScope.axes[0].attachSignal(name='wristPhi')
 
-# Axis 1: Joint speeds
+# Joint speeds
 multiScope.addAxis(row=0, col=1, timeWindow=scopeTimeWindow, yLabel='Phi dot (rad/s)')
 multiScope.axes[1].attachSignal(name='basePhiDot')
 multiScope.axes[1].attachSignal(name='shoulderPhiDot')
 multiScope.axes[1].attachSignal(name='elbowPhiDot')
 multiScope.axes[1].attachSignal(name='wristPhiDot')
 
-# Axis 2: Motor currents
+# Motor currents
 multiScope.addAxis(row=0, col=2, timeWindow=scopeTimeWindow, yLabel='Current (A)')
 multiScope.axes[2].attachSignal(name='baseCurrent')
 multiScope.axes[2].attachSignal(name='shoulderCurrent')
 multiScope.axes[2].attachSignal(name='elbowCurrent')
 multiScope.axes[2].attachSignal(name='wristCurrent')
 
-# Axis 3: Gripper position (measured)
+# Measured gripper position
 multiScope.addAxis(row=1, col=0, timeWindow=scopeTimeWindow, yLabel='Gripper Position', yLim=gripperLim)
 multiScope.axes[3].attachSignal(name='gripperPosition')
 
-# Axis 4: PWM
+# PWM
 multiScope.addAxis(row=1, col=1, timeWindow=scopeTimeWindow, yLabel='PWM', yLim=pwmLim)
 multiScope.axes[4].attachSignal(name='basePWM')
 multiScope.axes[4].attachSignal(name='shoulderPWM')
 multiScope.axes[4].attachSignal(name='elbowPWM')
 multiScope.axes[4].attachSignal(name='wristPWM')
 
-# Axis 5: Motor temperatures
+# Motor temperatures
 multiScope.addAxis(row=1, col=2, timeWindow=scopeTimeWindow, yLabel='Temperature (°C)', yLim=tempLim)
 multiScope.axes[5].attachSignal(name='baseTemp')
 multiScope.axes[5].attachSignal(name='shoulderTemp')
@@ -85,14 +84,10 @@ multiScope.axes[5].attachSignal(name='wristTemp')
 
 
 # region: Experiment constants
-hardwareMode = 0            # 0 for the digital twin, 1 for the real QArm
-readMode = 0                # 0 for immediate I/O, 1 for task-based I/O
-jointMode = 1               # 1 puts all four joints in PWM mode
+hardware = 0                # 1 for the real QArm, 0 for the digital twin
+pwmStep = 0.1               # each click of a PWM box's arrows changes it by 10%
 
-testPWM = 0.1               # what the -/+ buttons apply (10%)
-scopeSampleInterval = 0.02  # how often the scope is sampled (50 Hz)
-
-# Base LED colours, as [red, green, blue] from 0 to 1
+# Base LED colours as [red, green, blue], each from 0 to 1
 ledColours = {
     'Red':    [1, 0, 0],
     'Green':  [0, 1, 0],
@@ -106,35 +101,17 @@ ledColours = {
 
 # region: Main Loop
 
-## Section A - Connect to the arm in PWM mode, with 0 PWM
-myArm = QArm(hardware=hardwareMode, readMode=readMode, jointMode=jointMode)
-zeroPWM = np.zeros(4, dtype=np.float64)
+## Section A - Connect to the arm with all four joints in PWM mode
+myArm = QArm(hardware=hardware, jointMode=1)
 pwmCmd = np.zeros(4, dtype=np.float64)
-ledColour = list(ledColours['Green'])
-myArm.read_write_pwm(pwmCMD=zeroPWM, baseLED=ledColour)
+startTime = time.time()
 
-## Section B - Sample the arm for the scope in the background
-KILL_THREAD = False
-
-def scope_loop():
-    t0 = time.time()
-    while not KILL_THREAD:
-        t = time.time() - t0
-        multiScope.axes[0].sample(t, np.array(myArm.measJointPosition[0:4]))
-        multiScope.axes[1].sample(t, np.array(myArm.measJointSpeed[0:4]))
-        multiScope.axes[2].sample(t, np.array(myArm.measJointCurrent[0:4]))
-        multiScope.axes[3].sample(t, myArm.measJointPosition[4])
-        multiScope.axes[4].sample(t, np.array(myArm.measJointPWM[0:4]))
-        multiScope.axes[5].sample(t, np.array(myArm.measJointTemperature[0:4]))
-        time.sleep(scopeSampleInterval)
-
-thread = Thread(target=scope_loop, daemon=True)
-thread.start()
-
-## Section C - Control panel
+## Section B - Control panel
 app = QApplication.instance()
 if app is None:
     app = QApplication([])
+
+jointNames = ['Base', 'Shoulder', 'Elbow', 'Wrist']
 
 
 class ControlPanel(QWidget):
@@ -147,102 +124,107 @@ panel.setWindowTitle('QArm Control Panel (PWM Mode)')
 layout = QVBoxLayout()
 panel.setLayout(layout)
 
-helpLabel = QLabel('PWM for each joint, from -1 to +1. The buttons apply -10%, 0 or +10%.')
-helpLabel.setWordWrap(True)
-layout.addWidget(helpLabel)
+layout.addWidget(QLabel('PWM for each joint, from -1 to +1. The arrows change it by 0.1.'))
 
-jointNames = ['Base', 'Shoulder', 'Elbow', 'Wrist']
+# A PWM box for each joint
 pwmBoxes = []
-
 for i in range(4):
     row = QHBoxLayout()
-    row.addWidget(QLabel(f'{i+1} {jointNames[i]}:'))
+    row.addWidget(QLabel(f'{i+1} {jointNames[i]}'))
 
-    box = QLineEdit('0.0')
-    box.setFixedWidth(70)
+    box = QDoubleSpinBox()
+    box.setRange(-1.0, 1.0)
+    box.setSingleStep(pwmStep)
+    box.setDecimals(2)
+    row.addWidget(box)
     pwmBoxes.append(box)
 
-    minusButton = QPushButton(f'-{testPWM:.1f}')
-    zeroButton = QPushButton('0')
-    plusButton = QPushButton(f'+{testPWM:.1f}')
-
-    # (b=box makes each button fill in its own row's box)
-    minusButton.clicked.connect(lambda checked, b=box: b.setText(str(-testPWM)))
-    zeroButton.clicked.connect(lambda checked, b=box: b.setText('0.0'))
-    plusButton.clicked.connect(lambda checked, b=box: b.setText(str(testPWM)))
-
-    row.addWidget(minusButton)
-    row.addWidget(zeroButton)
-    row.addWidget(plusButton)
-    row.addWidget(QLabel('PWM:'))
-    row.addWidget(box)
     layout.addLayout(row)
 
-# Gripper slider, 0 (open) to 100 (closed)
-gripRow = QHBoxLayout()
-gripRow.addWidget(QLabel('Gripper:'))
-gripperSlider = QSlider(Qt.Orientation.Horizontal)
-gripperSlider.setRange(0, 100)
-gripRow.addWidget(gripperSlider)
-layout.addLayout(gripRow)
-
-# Base LED colour buttons
-def set_led(colour):
-    ledColour[0:3] = colour
-
-ledRow = QHBoxLayout()
-ledRow.addWidget(QLabel('Base LED:'))
-for name in ledColours:
-    button = QPushButton(name)
-    # (c=... makes each button remember its own colour)
-    button.clicked.connect(lambda checked, c=ledColours[name]: set_led(c))
-    ledRow.addWidget(button)
-layout.addLayout(ledRow)
-
-# Set every joint back to 0 PWM
+# Button to set every joint back to 0 PWM
 def zero_all():
     for box in pwmBoxes:
-        box.setText('0.0')
+        box.setValue(0.0)
 
 zeroAllButton = QPushButton('All joints to 0 PWM')
 zeroAllButton.clicked.connect(zero_all)
 layout.addWidget(zeroAllButton)
 
+# Gripper slider from 0 (open) to 100 (closed)
+gripperRow = QHBoxLayout()
+gripperRow.addWidget(QLabel('Gripper'))
+gripperSlider = QSlider(Qt.Orientation.Horizontal)
+gripperSlider.setRange(0, 100)
+gripperRow.addWidget(gripperSlider)
+layout.addLayout(gripperRow)
+
+# Base LED buttons in two rows of three. Only one can be on at a time.
+ledRow = QHBoxLayout()
+ledRow.addWidget(QLabel('Base LED'))
+ledGrid = QGridLayout()
+ledButtons = []
+n = 0
+for name in ledColours:
+    button = QPushButton(name)
+    button.setCheckable(True)
+    button.setAutoExclusive(True)
+    ledGrid.addWidget(button, n // 3, n % 3)        # row, column
+    ledButtons.append(button)
+    n = n + 1
+ledButtons[1].setChecked(True)                      # start green
+ledRow.addLayout(ledGrid)
+layout.addLayout(ledRow)
+
 panel.show()
 
-## Section D - Control step, run 30 times a second
+## Section C - Control step, run 30 times a second
+sampleTime = 1 / sampleRate
+
 def control_step():
     try:
-        # Read the PWM boxes (anything that isn't a number counts as 0)
+        t = time.time() - startTime
+
         for i in range(4):
-            try:
-                pwmCmd[i] = float(pwmBoxes[i].text())
-            except ValueError:
-                pwmCmd[i] = 0.0
+            pwmCmd[i] = pwmBoxes[i].value()
 
-        gripperCmd = gripperSlider.value() / 100.0
+        gripperCmd = gripperSlider.value() / 100
 
+        for button in ledButtons:
+            if button.isChecked():
+                ledColour = ledColours[button.text()]
+
+        # Send the commands and read the arm
         myArm.read_write_pwm(pwmCMD=pwmCmd, gprCMD=gripperCmd, baseLED=ledColour)
+
+        # Update the scope (np.array takes a copy of the latest readings)
+        multiScope.axes[0].sample(t, np.array(myArm.measJointPosition[0:4]))
+        multiScope.axes[1].sample(t, np.array(myArm.measJointSpeed[0:4]))
+        multiScope.axes[2].sample(t, np.array(myArm.measJointCurrent[0:4]))
+        multiScope.axes[3].sample(t, myArm.measJointPosition[4])
+        multiScope.axes[4].sample(t, np.array(myArm.measJointPWM[0:4]))
+        multiScope.axes[5].sample(t, np.array(myArm.measJointTemperature[0:4]))
         MultiScope.refreshAll()
 
     except Exception as error:
-        print('Error in control step:', error)
+        print('Error in control step,', error)
         app.quit()
 
 timer = QTimer()
 timer.timeout.connect(control_step)
-timer.start(int(1000 / scopeFps))
+timer.start(int(1000 * sampleTime))
 
-# Ctrl+C in the terminal stops the program
-signal.signal(signal.SIGINT, lambda *args: app.quit())
+# Pressing Ctrl+C in the terminal closes the program
+def stop_program(signalNumber, frame):
+    app.quit()
 
+signal.signal(signal.SIGINT, stop_program)
+
+## Section D - Run until the panel is closed, then shut down with 0 PWM
 try:
     app.exec()
 finally:
-    ## Section E - Always finish with 0 PWM, then disconnect
-    KILL_THREAD = True
     timer.stop()
-    myArm.read_write_pwm(pwmCMD=zeroPWM, baseLED=[1, 0, 0])
+    myArm.read_write_pwm(pwmCMD=np.zeros(4), baseLED=[1, 0, 0])
     myArm.terminate()
-    print('Shut down with 0 PWM.')
+    print('Received user terminate command.')
 # endregion
