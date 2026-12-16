@@ -201,6 +201,9 @@ class QArm():
 
         self.writeOtherBuffer[4] = np.clip(gprCMD,0.1,0.9) # Saturate gripper between 0.1 (open) and 0.9 (close)
         self.writeOtherBuffer[5:] = baseLED
+        # Keep joint commands inside the joint limits (as the QArm Mini does)
+        phiCMD = np.clip(phiCMD, self.LIMITS_MIN, self.LIMITS_MAX)
+
         for motorIndex in range(4):
             self.writeOtherBuffer[motorIndex] = phiCMD[motorIndex]
 
@@ -305,6 +308,9 @@ class QArm():
         Updates the same measurement variables as `read_write_std`.
         """
 
+        # Keep joint commands inside the joint limits (as the QArm Mini does)
+        phiCMD = np.clip(phiCMD, self.LIMITS_MIN, self.LIMITS_MAX)
+
         # Fill the write buffer in channel order
         self.writeOtherBufferPWM[0:4] = phiCMD
         self.writeOtherBufferPWM[4] = np.clip(gprCMD, 0.1, 0.9) # Saturate gripper between 0.1 (open) and 0.9 (close)
@@ -357,6 +363,9 @@ class QArm():
         self.writeAnalogBufferCurrent[0] = currentCMD
 
         # Everything else uses the same channels as PWM Mode, with no PWM
+        # Keep joint commands inside the joint limits (as the QArm Mini does)
+        phiCMD = np.clip(phiCMD, self.LIMITS_MIN, self.LIMITS_MAX)
+
         self.writeOtherBufferPWM[0:4] = phiCMD
         self.writeOtherBufferPWM[4] = np.clip(gprCMD, 0.1, 0.9) # Saturate gripper between 0.1 (open) and 0.9 (close)
         self.writeOtherBufferPWM[5:9] = 0.0
@@ -405,6 +414,9 @@ class QArm():
         self.writeOtherBuffer[4] = np.clip(gprCMD,0.1,0.9) # Saturate gripper between 0.1 (open) and 0.9 (close)
 
         new = False
+        # Keep joint commands inside the joint limits (as the QArm Mini does)
+        phiCMD = np.clip(phiCMD, self.LIMITS_MIN, self.LIMITS_MAX)
+
         for motorIndex in range(4):
             self.writeOtherBuffer[motorIndex] = phiCMD[motorIndex]
 
