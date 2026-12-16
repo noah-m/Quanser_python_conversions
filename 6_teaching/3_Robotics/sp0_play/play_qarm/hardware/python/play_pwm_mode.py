@@ -205,9 +205,10 @@ main_layout.addWidget(title_label)
 
 # Safety Warning Box
 safety_frame = QFrame()
+safety_frame.setObjectName("safety")
 safety_frame.setStyleSheet("""
-    QFrame {
-        background-color: #3d2c00;
+    QFrame#safety {
+        background-color: #fff4d6;
         border: 2px solid #e6a100;
         border-radius: 6px;
         padding: 8px;
@@ -222,6 +223,7 @@ safety_text = QLabel(
     "<b>Let go of SPACE</b> at any time to <b>immediately stop</b> all actuation."
 )
 safety_text.setWordWrap(True)
+safety_text.setStyleSheet("color: #3a2a00;")
 safety_layout.addWidget(safety_text)
 main_layout.addWidget(safety_frame)
 
@@ -243,11 +245,13 @@ main_layout.addWidget(status_banner)
 
 # Subsystem: "What is about to move?" (Matching Simulink system_761)
 subsys_group = QFrame()
-subsys_group.setStyleSheet("QFrame { background-color: #1e1e1e; border-radius: 6px; padding: 6px; }")
+subsys_group.setObjectName("subsys")
+subsys_group.setStyleSheet("QFrame#subsys { background-color: #f2f2f2; border-radius: 6px; padding: 6px; }")
 subsys_layout = QVBoxLayout(subsys_group)
 
 subsys_title = QLabel("<b>What is about to move?</b>")
 subsys_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+subsys_title.setStyleSheet("color: #222222; font-size: 13px;")
 subsys_layout.addWidget(subsys_title)
 
 # Grid of 4 joint indicator cards
@@ -257,25 +261,25 @@ joint_cards = []
 joint_val_labels = []
 
 card_default_style = """
-    QFrame {
-        background-color: #2a2a2a;
-        border: 1px solid #444444;
+    QFrame#card {
+        background-color: #ffffff;
+        border: 1px solid #cccccc;
         border-radius: 6px;
         padding: 6px;
     }
 """
 card_active_pos_style = """
-    QFrame {
-        background-color: #0d3b66;
-        border: 2px solid #00aaff;
+    QFrame#card {
+        background-color: #dcefff;
+        border: 2px solid #0077cc;
         border-radius: 6px;
         padding: 6px;
     }
 """
 card_active_neg_style = """
-    QFrame {
-        background-color: #4a1e1e;
-        border: 2px solid #ff4444;
+    QFrame#card {
+        background-color: #ffe0e0;
+        border: 2px solid #cc2222;
         border-radius: 6px;
         padding: 6px;
     }
@@ -283,17 +287,18 @@ card_active_neg_style = """
 
 for i in range(4):
     card = QFrame()
+    card.setObjectName("card")
     card.setStyleSheet(card_default_style)
     c_layout = QVBoxLayout(card)
     c_layout.setContentsMargins(6, 6, 6, 6)
 
     lbl_name = QLabel(joint_names[i])
     lbl_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    lbl_name.setStyleSheet("font-weight: bold; font-size: 12px; color: #cccccc;")
+    lbl_name.setStyleSheet("font-weight: bold; font-size: 12px; color: #333333;")
 
     lbl_val = QLabel("0")
     lbl_val.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    lbl_val.setStyleSheet("font-size: 24px; font-weight: bold; color: #888888;")
+    lbl_val.setStyleSheet("font-size: 24px; font-weight: bold; color: #999999;")
 
     c_layout.addWidget(lbl_name)
     c_layout.addWidget(lbl_val)
@@ -326,7 +331,7 @@ main_layout.addWidget(progress_bar)
 
 time_label = QLabel("Step Time: 0.0s / 2.0s")
 time_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-time_label.setStyleSheet("color: #aaaaaa; font-size: 11px;")
+time_label.setStyleSheet("color: #666666; font-size: 11px;")
 main_layout.addWidget(time_label)
 
 # Big Start / Stop Button
@@ -348,7 +353,7 @@ btn_toggle.setStyleSheet("""
 main_layout.addWidget(btn_toggle)
 
 # Emergency Stop Button
-btn_stop = QPushButton("⏹ Emergency All Stop")
+btn_stop = QPushButton("Emergency All Stop")
 btn_stop.setFixedHeight(32)
 btn_stop.setStyleSheet("""
     QPushButton {
@@ -370,15 +375,15 @@ def update_ui_cards(active_joint=None, direction=0):
             if direction > 0:
                 joint_cards[i].setStyleSheet(card_active_pos_style)
                 joint_val_labels[i].setText("+1")
-                joint_val_labels[i].setStyleSheet("font-size: 24px; font-weight: bold; color: #00ddff;")
+                joint_val_labels[i].setStyleSheet("font-size: 24px; font-weight: bold; color: #0055aa;")
             else:
                 joint_cards[i].setStyleSheet(card_active_neg_style)
                 joint_val_labels[i].setText("-1")
-                joint_val_labels[i].setStyleSheet("font-size: 24px; font-weight: bold; color: #ff6666;")
+                joint_val_labels[i].setStyleSheet("font-size: 24px; font-weight: bold; color: #b00000;")
         else:
             joint_cards[i].setStyleSheet(card_default_style)
             joint_val_labels[i].setText("0")
-            joint_val_labels[i].setStyleSheet("font-size: 24px; font-weight: bold; color: #666666;")
+            joint_val_labels[i].setStyleSheet("font-size: 24px; font-weight: bold; color: #999999;")
 
 def start_sequence():
     """Starts the sequential joint movement testing."""
