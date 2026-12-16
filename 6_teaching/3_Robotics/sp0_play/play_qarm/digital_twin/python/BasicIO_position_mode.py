@@ -19,7 +19,7 @@ import numpy as np
 
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QCheckBox, QSlider, QPushButton
+    QGridLayout, QLabel, QCheckBox, QSlider, QPushButton
 )
 from PyQt6.QtCore import Qt, QTimer
 
@@ -192,7 +192,7 @@ layout = QVBoxLayout()
 panel.setLayout(layout)
 
 helpLabel = QLabel(
-    '<b>Click here first.</b> Keys 1-4 select a joint, '
+    'Click here first. Keys 1-4 select a joint, '
     'hold UP / DOWN to move it.'
 )
 helpLabel.setWordWrap(True)
@@ -204,6 +204,7 @@ oscBoxes = []
 for i in range(4):
     row = QHBoxLayout()
     label = QLabel()
+    label.setTextFormat(Qt.TextFormat.RichText)   # so the selection marker can be bold
     label.setMinimumWidth(260)
     row.addWidget(label)
     box = QCheckBox('Oscillate')
@@ -226,14 +227,19 @@ layout.addLayout(gripRow)
 def set_led(colour):
     ledColour[0:3] = colour
 
+# Six buttons in two rows of three
 ledRow = QHBoxLayout()
 ledRow.addWidget(QLabel('Base LED:'))
+ledGrid = QGridLayout()
+position = 0
 for name in ledColours:
     button = QPushButton(name)
     button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     # (c=... makes each button remember its own colour)
     button.clicked.connect(lambda checked, c=ledColours[name]: set_led(c))
-    ledRow.addWidget(button)
+    ledGrid.addWidget(button, position // 3, position % 3)   # row, column
+    position = position + 1
+ledRow.addLayout(ledGrid)
 layout.addLayout(ledRow)
 
 panel.show()
@@ -279,7 +285,10 @@ def control_step():
 
         # Update the labels
         for i in range(4):
-            marker = '>' if i == selectedJoint else '  '
+            if i == selectedJoint:
+                marker = '<b>&gt;</b>'          # a bold > marks the selected joint
+            else:
+                marker = '&nbsp;&nbsp;'         # two spaces keep the rows lined up
             jointLabels[i].setText(
                 f'{marker} {i+1} {jointNames[i]}: {phiCmd[i]:+.3f} rad '
                 f'({np.degrees(phiCmd[i]):+.1f}°)'
