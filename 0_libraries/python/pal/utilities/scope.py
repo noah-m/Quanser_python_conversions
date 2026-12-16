@@ -664,11 +664,11 @@ class Signal(_SignalInfo):
     maxPoints = 50000
 
     defaultStyles = [
-        _SignalInfo(color=[196,78,82], width=1.5, lineStyle='-'),
-        _SignalInfo(color=[85,85,85], width=1.5, lineStyle='-.'),
-        _SignalInfo(color=[85,168,104], width=1.5, lineStyle=':'),
-        _SignalInfo(color=[76,114,176], width=1.5, lineStyle='--'),
-        _SignalInfo(color=[248,217,86], width=1.5, lineStyle='-.'),
+        _SignalInfo(color=[230,40,40], width=1.5, lineStyle='-'),    # red
+        _SignalInfo(color=[240,190,0], width=1.5, lineStyle='-.'),   # yellow
+        _SignalInfo(color=[30,170,60], width=1.5, lineStyle=':'),    # green
+        _SignalInfo(color=[30,100,230], width=1.5, lineStyle='--'),  # blue
+        _SignalInfo(color=[110,110,110], width=1.5, lineStyle='-.'), # grey
         _SignalInfo(color=[129,114,179], width=1.5, lineStyle='-..'),
         _SignalInfo(color=[221,132,82], width=1.5, lineStyle='-'),
     ]
