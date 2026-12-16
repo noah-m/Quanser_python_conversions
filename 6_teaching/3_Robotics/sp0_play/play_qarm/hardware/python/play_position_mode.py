@@ -3,7 +3,7 @@
 # Drive the QArm in position mode from the keyboard and watch the joints on a
 # live scope. Used to find each joint's positive direction and its limits,
 # operate the gripper and the base LED, and check that the joints follow a
-# smooth oscillating command.
+# square-wave command.
 #
 # Click the control panel first so it receives your key presses, then:
 #   1, 2, 3, 4     select the base, shoulder, elbow or wrist
@@ -98,7 +98,8 @@ readMode = 0                # 0 for immediate I/O, 1 for task-based I/O
 
 jointSpeed = 30 * np.pi/180 # how fast a joint moves while UP or DOWN is held (rad/s)
 
-# Oscillation, as in Quanser's Simulink model: a smooth sine wave
+# Oscillation, as in Quanser's Simulink model: a square wave that steps
+# between +22.5 and -22.5 degrees around the joint's jog position
 oscAmplitude = np.pi/8      # 22.5 degrees
 oscFrequency = 0.125        # Hz (one full cycle every 8 s)
 
@@ -263,13 +264,17 @@ def control_step():
         jogPosition[:] = np.clip(jogPosition, QArm.LIMITS_MIN, QArm.LIMITS_MAX)
 
         # Each joint either holds its jog position or oscillates around it.
-        # The sine starts at zero when the box is ticked, so nothing jumps.
+        # The square wave is +amplitude for the first half of each cycle and
+        # -amplitude for the second half, counted from when the box is ticked.
         for i in range(4):
             if oscBoxes[i].isChecked():
                 if oscStartTime[i] is None:
                     oscStartTime[i] = now
                 tOsc = now - oscStartTime[i]
-                phiCmd[i] = jogPosition[i] + oscAmplitude * np.sin(2*np.pi*oscFrequency*tOsc)
+                if np.sin(2*np.pi*oscFrequency*tOsc) >= 0:
+                    phiCmd[i] = jogPosition[i] + oscAmplitude
+                else:
+                    phiCmd[i] = jogPosition[i] - oscAmplitude
             else:
                 oscStartTime[i] = None
                 phiCmd[i] = jogPosition[i]
