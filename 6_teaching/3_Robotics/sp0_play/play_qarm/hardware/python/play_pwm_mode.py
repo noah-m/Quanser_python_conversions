@@ -33,8 +33,8 @@ tempLim = [15.0, 40.0]      # motor temperatures (°C)
 
 # region: Scope setup
 multiScope = MultiScope(
-    rows=2,
-    cols=3,
+    rows=3,
+    cols=2,
     title='QArm Measurements (PWM Mode)',
     fps=sampleRate,
     bufferSize=scopeBufferSize
@@ -55,21 +55,21 @@ multiScope.axes[1].attachSignal(name='elbowPhiDot')
 multiScope.axes[1].attachSignal(name='wristPhiDot')
 
 # Motor currents
-multiScope.addAxis(row=0, col=2, timeWindow=scopeTimeWindow, yLabel='Current (A)')
+multiScope.addAxis(row=1, col=0, timeWindow=scopeTimeWindow, yLabel='Current (A)')
 multiScope.axes[2].attachSignal(name='baseCurrent')
 multiScope.axes[2].attachSignal(name='shoulderCurrent')
 multiScope.axes[2].attachSignal(name='elbowCurrent')
 multiScope.axes[2].attachSignal(name='wristCurrent')
 
 # PWM
-multiScope.addAxis(row=1, col=0, timeWindow=scopeTimeWindow, yLabel='PWM', yLim=pwmLim)
+multiScope.addAxis(row=1, col=1, timeWindow=scopeTimeWindow, yLabel='PWM', yLim=pwmLim)
 multiScope.axes[3].attachSignal(name='basePWM')
 multiScope.axes[3].attachSignal(name='shoulderPWM')
 multiScope.axes[3].attachSignal(name='elbowPWM')
 multiScope.axes[3].attachSignal(name='wristPWM')
 
 # Motor temperatures
-multiScope.addAxis(row=1, col=1, timeWindow=scopeTimeWindow, yLabel='Temperature (°C)', yLim=tempLim)
+multiScope.addAxis(row=2, col=0, timeWindow=scopeTimeWindow, yLabel='Temperature (°C)', yLim=tempLim)
 multiScope.axes[4].attachSignal(name='baseTemp')
 multiScope.axes[4].attachSignal(name='shoulderTemp')
 multiScope.axes[4].attachSignal(name='elbowTemp')
@@ -258,6 +258,7 @@ def control_step():
         app.quit()
 
 timer = QTimer()
+timer.setTimerType(Qt.TimerType.PreciseTimer)     # without this, Windows slows the timer to about 21 steps a second
 timer.timeout.connect(control_step)
 timer.start(int(1000 * sampleTime))
 
