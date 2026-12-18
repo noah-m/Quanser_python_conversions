@@ -1,8 +1,6 @@
-#-----------------------------------------------------------------------------#
-#------------------Skills Progression 0 - Play--------------------------------#
-#-----------------------------------------------------------------------------#
-#-------------------Position Mode - QArm Hardware-----------------------------#
-#-----------------------------------------------------------------------------#
+# QArm Play - Position Mode (Hardware)
+
+# Move the QArm's joints with the keyboard and watch them on a live scope.
 
 # region: Python level imports
 import time
@@ -180,6 +178,15 @@ for i in range(4):
     oscBoxes.append(box)
 
     layout.addLayout(row)
+
+# Button to send every joint back to 0
+def zero_all():
+    jogPosition[:] = 0.0
+
+zeroAllButton = QPushButton('All joints to 0')
+zeroAllButton.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+zeroAllButton.clicked.connect(zero_all)
+layout.addWidget(zeroAllButton)
 
 # Gripper slider from 0 (open) to 100 (closed)
 gripperRow = QHBoxLayout()

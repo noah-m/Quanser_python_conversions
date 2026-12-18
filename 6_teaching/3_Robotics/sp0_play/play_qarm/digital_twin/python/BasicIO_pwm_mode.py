@@ -1,8 +1,6 @@
-#-----------------------------------------------------------------------------#
-#------------------Skills Progression 0 - Play--------------------------------#
-#-----------------------------------------------------------------------------#
-#-------------------PWM Mode - Virtual QArm-----------------------------------#
-#-----------------------------------------------------------------------------#
+# QArm Basic I/O - PWM Mode (Virtual QArm)
+
+# Send PWM commands to each joint of the virtual QArm and watch the result on a live scope.
 
 # region: Python level imports
 import time
@@ -112,27 +110,51 @@ if app is None:
     app = QApplication([])
 
 jointNames = ['Base', 'Shoulder', 'Elbow', 'Wrist']
+jointKeys = [Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4]
 
 
 class ControlPanel(QWidget):
+    '''A window where keys 1 to 4 select a joint and UP or DOWN change its PWM.'''
+
+    def __init__(self):
+        super().__init__()
+        self.selectedJoint = 0
+
+    def keyPressEvent(self, event):
+        if event.key() in jointKeys:
+            self.selectedJoint = jointKeys.index(event.key())
+        elif event.key() == Qt.Key.Key_Up:
+            pwmBoxes[self.selectedJoint].stepUp()
+        elif event.key() == Qt.Key.Key_Down:
+            pwmBoxes[self.selectedJoint].stepDown()
+
     def closeEvent(self, event):
         app.quit()
 
 
 panel = ControlPanel()
 panel.setWindowTitle('QArm Control Panel (PWM Mode)')
+panel.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 layout = QVBoxLayout()
 panel.setLayout(layout)
 
-layout.addWidget(QLabel('PWM for each joint, from -1 to +1. The arrows change it by 0.1.'))
+layout.addWidget(QLabel('Click here first. Keys 1 to 4 select a joint, UP or DOWN change its PWM by 0.1. '
+                        'You can also type a value in a box, then click back on the panel.'))
 
-# A PWM box for each joint
+# A row for each joint, with its name and its PWM box
+jointLabels = []
 pwmBoxes = []
 for i in range(4):
     row = QHBoxLayout()
-    row.addWidget(QLabel(f'{i+1} {jointNames[i]}'))
+
+    label = QLabel()
+    label.setTextFormat(Qt.TextFormat.RichText)     # lets the selected joint's marker be bold
+    label.setMinimumWidth(120)
+    row.addWidget(label)
+    jointLabels.append(label)
 
     box = QDoubleSpinBox()
+    box.setFocusPolicy(Qt.FocusPolicy.ClickFocus)   # arrow keys stay with the panel unless a box is clicked
     box.setRange(-1.0, 1.0)
     box.setSingleStep(pwmStep)
     box.setDecimals(2)
@@ -147,6 +169,7 @@ def zero_all():
         box.setValue(0.0)
 
 zeroAllButton = QPushButton('All joints to 0 PWM')
+zeroAllButton.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 zeroAllButton.clicked.connect(zero_all)
 layout.addWidget(zeroAllButton)
 
@@ -155,6 +178,7 @@ gripperRow = QHBoxLayout()
 gripperRow.addWidget(QLabel('Gripper'))
 gripperSlider = QSlider(Qt.Orientation.Horizontal)
 gripperSlider.setRange(0, 100)
+gripperSlider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 gripperRow.addWidget(gripperSlider)
 layout.addLayout(gripperRow)
 
@@ -168,6 +192,7 @@ for name in ledColours:
     button = QPushButton(name)
     button.setCheckable(True)
     button.setAutoExclusive(True)
+    button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     ledGrid.addWidget(button, n // 3, n % 3)        # row, column
     ledButtons.append(button)
     n = n + 1
@@ -176,6 +201,7 @@ ledRow.addLayout(ledGrid)
 layout.addLayout(ledRow)
 
 panel.show()
+panel.activateWindow()
 
 ## Section C - Control step, run 30 times a second
 sampleTime = 1 / sampleRate
@@ -204,6 +230,14 @@ def control_step():
         multiScope.axes[4].sample(t, np.array(myArm.measJointPWM[0:4]))
         multiScope.axes[5].sample(t, np.array(myArm.measJointTemperature[0:4]))
         MultiScope.refreshAll()
+
+        # Show each joint's name, with a bold > next to the selected one
+        for i in range(4):
+            if i == panel.selectedJoint:
+                marker = '<b>&gt;</b>'
+            else:
+                marker = '&nbsp;&nbsp;'
+            jointLabels[i].setText(f'{marker} {i+1} {jointNames[i]}')
 
     except Exception as error:
         print('Error in control step,', error)

@@ -1,8 +1,6 @@
-#-----------------------------------------------------------------------------#
-#------------------Skills Progression 0 - Play--------------------------------#
-#-----------------------------------------------------------------------------#
-#-------------------PWM Mode - QArm Hardware----------------------------------#
-#-----------------------------------------------------------------------------#
+# QArm Play - PWM Mode (Hardware)
+
+# One student holds the arm while the other holds SPACE to push each joint in turn.
 
 # region: Python level imports
 import time
