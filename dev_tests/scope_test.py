@@ -15,7 +15,7 @@ import numpy as np
 import pyqtgraph as pg
 
 from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLabel, QCheckBox
-from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import Qt, QTimer
 
 from pal.utilities.scope import MultiScope, Signal
 
@@ -26,6 +26,7 @@ solidLines = True           # all lines solid (False keeps the dashed and dotted
 useThread = False           # True samples the scope from a background thread, like Evan's sp4 L1
 rows, cols = 3, 2           # 3 rows by 2 columns, or try 2, 3
 useOpenGL = False           # let the graphics card draw the plots
+preciseTimers = True        # False uses Qt's default timers, which Windows rounds to about 15.6 ms steps
 
 sampleRate = 30             # control steps per second
 scopeRate = 30              # scope redraws per second, run separately from the control steps
@@ -157,10 +158,14 @@ def redraw_scopes():
         lastReport = time.time()
 
 controlTimer = QTimer()
+if preciseTimers:
+    controlTimer.setTimerType(Qt.TimerType.PreciseTimer)
 controlTimer.timeout.connect(control_step)
 controlTimer.start(int(1000 / sampleRate))
 
 drawTimer = QTimer()
+if preciseTimers:
+    drawTimer.setTimerType(Qt.TimerType.PreciseTimer)
 drawTimer.timeout.connect(redraw_scopes)
 drawTimer.start(int(1000 / scopeRate))
 
@@ -170,6 +175,6 @@ def stop_program(signalNumber, frame):
 signal.signal(signal.SIGINT, stop_program)
 
 print(f'{numberOfWindows} windows, antialias {antialias}, solid lines {solidLines}, '
-      f'thread {useThread}, layout {rows}x{cols}, OpenGL {useOpenGL}')
+      f'thread {useThread}, layout {rows}x{cols}, OpenGL {useOpenGL}, precise timers {preciseTimers}')
 app.exec()
 running = False
