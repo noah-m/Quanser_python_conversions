@@ -158,7 +158,7 @@ panel.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 layout = QVBoxLayout()
 panel.setLayout(layout)
 
-layout.addWidget(QLabel('Click here first. Keys 1 to 4 select a joint, hold UP or DOWN to move it.'))
+layout.addWidget(QLabel('Keys 1 to 4 select a joint, hold UP or DOWN to move it.'))
 
 # A row for each joint, with its angle and an oscillate box
 jointLabels = []

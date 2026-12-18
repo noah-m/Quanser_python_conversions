@@ -138,7 +138,7 @@ panel.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 layout = QVBoxLayout()
 panel.setLayout(layout)
 
-layout.addWidget(QLabel('Click here first. Keys 1 to 4 select a joint, UP or DOWN change its PWM by 0.1. '
+layout.addWidget(QLabel('Keys 1 to 4 select a joint, UP or DOWN change its PWM by 0.1.\n'
                         'You can also type a value in a box, then click back on the panel.'))
 
 # A row for each joint, with its name and its PWM box
