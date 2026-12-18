@@ -20,12 +20,19 @@ phiTest = np.array([0, 0, 0, 0], dtype=np.float64)
 
 def qarm_forward_kinematics(phi):
     '''
-    INPUTS:
-    phi     : Alternate joint angles, 4 x 1
+    Forward kinematics of the QArm.
 
-    OUTPUTS:
-    p4      : End-effector frame {4} position vector expressed in base frame {0}
-    R04     : Rotation matrix from end-effector frame {4} to base frame {0}
+    Parameters
+    ----------
+    phi : numpy.ndarray
+        The four joint angles (rad), base to wrist.
+
+    Returns
+    -------
+    p4 : numpy.ndarray
+        Position of the end-effector frame {4} in the base frame {0} (m).
+    R04 : numpy.ndarray
+        Rotation matrix from the end-effector frame {4} to the base frame {0}.
     '''
 
     ## Section A - Manipulator parameters (m)
@@ -72,14 +79,23 @@ def qarm_forward_kinematics(phi):
 
 def quanser_arm_DH(a, alpha, d, theta):
     '''
-    INPUTS (standard DH parameters):
-    a       :   translation  : along : x_{i}   : from : z_{i-1} : to : z_{i}
-    alpha   :      rotation  : about : x_{i}   : from : z_{i-1} : to : z_{i}
-    d       :   translation  : along : z_{i-1} : from : x_{i-1} : to : x_{i}
-    theta   :      rotation  : about : z_{i-1} : from : x_{i-1} : to : x_{i}
+    Transformation between two frames from standard DH parameters.
 
-    OUTPUTS:
-    T       : transformation                   : from :     {i} : to : {i-1}
+    Parameters
+    ----------
+    a : float
+        Translation along x_{i}, from z_{i-1} to z_{i} (m).
+    alpha : float
+        Rotation about x_{i}, from z_{i-1} to z_{i} (rad).
+    d : float
+        Translation along z_{i-1}, from x_{i-1} to x_{i} (m).
+    theta : float
+        Rotation about z_{i-1}, from x_{i-1} to x_{i} (rad).
+
+    Returns
+    -------
+    T : numpy.ndarray
+        4 x 4 transformation from frame {i} to frame {i-1}.
     '''
 
     ## Section F - The four basic transformations
