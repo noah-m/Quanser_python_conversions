@@ -29,7 +29,7 @@ useOpenGL = False           # let the graphics card draw the plots
 
 sampleRate = 30             # control steps per second
 scopeRate = 30              # scope redraws per second, run separately from the control steps
-threadSampleRate = 50       # samples per second when useThread is True
+threadSampleRate = 200      # samples per second when useThread is True (try 50, 200, 500)
 # endregion
 
 
@@ -76,10 +76,13 @@ def sample_all(t):
 
 ## Optional background thread, the way Evan's sp4 L1 scripts sample
 running = True
+threadCount = 0
 
 def thread_loop():
+    global threadCount
     while running:
         sample_all(time.time() - startTime)
+        threadCount = threadCount + 1
         time.sleep(1 / threadSampleRate)
 
 if useThread:
@@ -123,7 +126,7 @@ def control_step():
     stepCount = stepCount + 1
 
 def redraw_scopes():
-    global stepCount, drawCount, lastReport, slowestDraw
+    global stepCount, drawCount, lastReport, slowestDraw, threadCount
     drawStart = time.time()
 
     # Apply the hide boxes to the first window
@@ -141,10 +144,14 @@ def redraw_scopes():
     slowestDraw = max(slowestDraw, time.time() - drawStart)
     if time.time() - lastReport >= 2.0:
         elapsed = time.time() - lastReport
-        print(f'control steps {stepCount/elapsed:5.1f} per s (target {sampleRate}), '
-              f'redraws {drawCount/elapsed:5.1f} per s (target {scopeRate}), '
-              f'slowest redraw {slowestDraw*1000:5.1f} ms')
+        if useThread:
+            print(f'thread steps {threadCount/elapsed:5.1f} per s (target {threadSampleRate}), ', end='')
+        else:
+            print(f'control steps {stepCount/elapsed:5.1f} per s (target {sampleRate}), ', end='')
+        print(f'redraws {drawCount/elapsed:5.1f} per s (target {scopeRate}), '
+              f'slowest redraw call {slowestDraw*1000:5.1f} ms')
         stepCount = 0
+        threadCount = 0
         drawCount = 0
         slowestDraw = 0.0
         lastReport = time.time()
