@@ -25,14 +25,16 @@ antialias = True            # smooth lines (False is how the labs run now)
 solidLines = True           # all lines solid (False keeps the dashed and dotted ones)
 useThread = False           # True samples the scope from a background thread, like Evan's sp4 L1
 rows, cols = 3, 2           # 3 rows by 2 columns, or try 2, 3
+useOpenGL = False           # let the graphics card draw the plots
 
 sampleRate = 30             # control steps per second
+scopeRate = 30              # scope redraws per second, run separately from the control steps
 threadSampleRate = 50       # samples per second when useThread is True
 # endregion
 
 
 ## Apply the look settings before any scope is made
-pg.setConfigOptions(antialias=antialias)
+pg.setConfigOptions(antialias=antialias, useOpenGL=useOpenGL)
 if solidLines:
     for style in Signal.defaultStyles:
         style.lineStyle = '-'
@@ -45,7 +47,7 @@ if app is None:
 scopes = []
 for w in range(numberOfWindows):
     scope = MultiScope(rows=rows, cols=cols, title=f'Scope test {w+1}',
-                       fps=sampleRate, bufferSize=500)
+                       fps=scopeRate, bufferSize=500)
     for p in range(rows * cols):
         scope.addAxis(row=p // cols, col=p % cols, timeWindow=5.0, yLabel=f'Plot {p+1}')
         for name in ['base', 'shoulder', 'elbow', 'wrist']:
@@ -108,17 +110,21 @@ for p in range(rows * cols):
 
 panel.show()
 
-## Control step
+## Control step, which only samples, and a separate scope redraw
 stepCount = 0
+drawCount = 0
 lastReport = time.time()
-slowestStep = 0.0
+slowestDraw = 0.0
 
 def control_step():
-    global stepCount, lastReport, slowestStep
-    stepStart = time.time()
-
+    global stepCount
     if not useThread:
-        sample_all(stepStart - startTime)
+        sample_all(time.time() - startTime)
+    stepCount = stepCount + 1
+
+def redraw_scopes():
+    global stepCount, drawCount, lastReport, slowestDraw
+    drawStart = time.time()
 
     # Apply the hide boxes to the first window
     firstScope = scopes[0]
@@ -130,20 +136,26 @@ def control_step():
 
     MultiScope.refreshAll()
 
-    # Keep track of how fast the loop really runs
-    stepCount = stepCount + 1
-    slowestStep = max(slowestStep, time.time() - stepStart)
+    # Keep track of how fast both really run
+    drawCount = drawCount + 1
+    slowestDraw = max(slowestDraw, time.time() - drawStart)
     if time.time() - lastReport >= 2.0:
-        rate = stepCount / (time.time() - lastReport)
-        print(f'loop rate {rate:5.1f} per s (target {sampleRate}), '
-              f'slowest step {slowestStep*1000:5.1f} ms')
+        elapsed = time.time() - lastReport
+        print(f'control steps {stepCount/elapsed:5.1f} per s (target {sampleRate}), '
+              f'redraws {drawCount/elapsed:5.1f} per s (target {scopeRate}), '
+              f'slowest redraw {slowestDraw*1000:5.1f} ms')
         stepCount = 0
-        slowestStep = 0.0
+        drawCount = 0
+        slowestDraw = 0.0
         lastReport = time.time()
 
-timer = QTimer()
-timer.timeout.connect(control_step)
-timer.start(int(1000 / sampleRate))
+controlTimer = QTimer()
+controlTimer.timeout.connect(control_step)
+controlTimer.start(int(1000 / sampleRate))
+
+drawTimer = QTimer()
+drawTimer.timeout.connect(redraw_scopes)
+drawTimer.start(int(1000 / scopeRate))
 
 def stop_program(signalNumber, frame):
     app.quit()
@@ -151,6 +163,6 @@ def stop_program(signalNumber, frame):
 signal.signal(signal.SIGINT, stop_program)
 
 print(f'{numberOfWindows} windows, antialias {antialias}, solid lines {solidLines}, '
-      f'thread {useThread}, layout {rows}x{cols}')
+      f'thread {useThread}, layout {rows}x{cols}, OpenGL {useOpenGL}')
 app.exec()
 running = False
