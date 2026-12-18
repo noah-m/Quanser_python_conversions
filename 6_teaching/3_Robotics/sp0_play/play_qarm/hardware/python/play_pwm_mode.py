@@ -140,7 +140,7 @@ panel.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 layout = QVBoxLayout()
 panel.setLayout(layout)
 
-titleLabel = QLabel('QArm PWM Direction Verification')
+titleLabel = QLabel('SP0 QArm Play - PWM Mode: Direction Verification')
 titleLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
 titleLabel.setStyleSheet('font-size: 18px; font-weight: bold;')
 layout.addWidget(titleLabel)

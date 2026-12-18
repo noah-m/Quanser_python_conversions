@@ -138,6 +138,11 @@ panel.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 layout = QVBoxLayout()
 panel.setLayout(layout)
 
+titleLabel = QLabel('SP0 QArm Play - PWM Mode (Virtual)')
+titleLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
+titleLabel.setStyleSheet('font-size: 18px; font-weight: bold;')
+layout.addWidget(titleLabel)
+
 layout.addWidget(QLabel('Keys 1 to 4 select a joint, UP or DOWN change its PWM by 0.1.\n'
                         'You can also type a value in a box, then click back on the panel.'))
 
