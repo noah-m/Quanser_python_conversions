@@ -11,6 +11,9 @@ from collections import deque
 from time import time
 import pyqtgraph as pg
 
+# Smooth (anti-aliased) lines
+pg.setConfigOptions(antialias=True)
+
 from pyqtgraph.Qt import QtWidgets
 
 if 'PyQt6' in sys.modules:
@@ -665,12 +668,12 @@ class Signal(_SignalInfo):
 
     defaultStyles = [
         _SignalInfo(color=[230,40,40], width=1.5, lineStyle='-'),    # red
-        _SignalInfo(color=[240,190,0], width=1.5, lineStyle='-.'),   # yellow
-        _SignalInfo(color=[30,170,60], width=1.5, lineStyle=':'),    # green
-        _SignalInfo(color=[30,100,230], width=1.5, lineStyle='--'),  # blue
-        _SignalInfo(color=[110,110,110], width=1.5, lineStyle='-.'), # grey
-        _SignalInfo(color=[129,114,179], width=1.5, lineStyle='-..'),
-        _SignalInfo(color=[221,132,82], width=1.5, lineStyle='-'),
+        _SignalInfo(color=[240,190,0], width=1.5, lineStyle='-'),    # yellow
+        _SignalInfo(color=[30,170,60], width=1.5, lineStyle='-'),    # green
+        _SignalInfo(color=[30,100,230], width=1.5, lineStyle='-'),   # blue
+        _SignalInfo(color=[110,110,110], width=1.5, lineStyle='-'),  # grey
+        _SignalInfo(color=[129,114,179], width=1.5, lineStyle='-'),  # purple
+        _SignalInfo(color=[221,132,82], width=1.5, lineStyle='-'),   # orange
     ]
 
     def __init__(self, plot, *args, **kwargs):
