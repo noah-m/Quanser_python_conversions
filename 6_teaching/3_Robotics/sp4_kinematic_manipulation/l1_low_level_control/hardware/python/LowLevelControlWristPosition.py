@@ -22,7 +22,7 @@ from pal.products.qarm import QArm
 sampleRate = 30             # control steps per second
 scopeRate = 30              # scope redraws per second
 scopeBufferSize = 500
-scopeTimeWindow = 20.0
+scopeTimeWindow = 40.0
 
 # Quanser's safety limits for the joints, drawn as grey lines on the scope
 speedLimit = 90             # deg/s
@@ -45,13 +45,13 @@ multiScope.axes[0].attachSignal(name='Cmd', color=[150, 150, 150])
 multiScope.axes[0].attachSignal(name='Measured', color=[30, 100, 230])
 
 # Wrist speed, with the speed limit
-multiScope.addAxis(row=1, col=0, timeWindow=scopeTimeWindow, yLabel='Speed (deg/s)', yLim=[-200, 200])
+multiScope.addAxis(row=1, col=0, timeWindow=scopeTimeWindow, yLabel='Speed (deg/s)')
 multiScope.axes[1].attachSignal(name='Speed', color=[30, 100, 230])
 multiScope.axes[1].attachSignal(name='Limit', color=[150, 150, 150])
 multiScope.axes[1].attachSignal(name='-Limit', color=[150, 150, 150])
 
 # Wrist acceleration, with the acceleration limit
-multiScope.addAxis(row=2, col=0, timeWindow=scopeTimeWindow, yLabel='Acceleration (deg/s^2)', yLim=[-1500, 1500])
+multiScope.addAxis(row=2, col=0, timeWindow=scopeTimeWindow, yLabel='Acceleration (deg/s^2)')
 multiScope.axes[2].attachSignal(name='Acceleration', color=[30, 100, 230])
 multiScope.axes[2].attachSignal(name='Limit', color=[150, 150, 150])
 multiScope.axes[2].attachSignal(name='-Limit', color=[150, 150, 150])
