@@ -151,7 +151,7 @@ titleLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
 titleLabel.setStyleSheet('font-size: 18px; font-weight: bold;')
 layout.addWidget(titleLabel)
 
-layout.addWidget(QLabel('Pick a command, then tune the gains. Stop sends 0 PWM, so the arm falls.'))
+layout.addWidget(QLabel('Select a command, then tune the gains. Stop sends 0 PWM, so the arm falls.'))
 
 # Cmd Select, which picks where the joint commands come from
 cmdRow = QHBoxLayout()

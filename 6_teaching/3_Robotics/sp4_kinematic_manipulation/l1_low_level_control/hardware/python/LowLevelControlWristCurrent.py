@@ -133,7 +133,7 @@ titleLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
 titleLabel.setStyleSheet('font-size: 18px; font-weight: bold;')
 layout.addWidget(titleLabel)
 
-layout.addWidget(QLabel('Pick a pose and an amplitude. Stop holds the arm and sends 0 current to the wrist.'))
+layout.addWidget(QLabel('Select a pose and an amplitude. Stop holds the arm and sends 0 current to the wrist.'))
 
 # Pose buttons. Only one can be picked at a time, and the arm starts in the prone pose.
 poseRow = QHBoxLayout()

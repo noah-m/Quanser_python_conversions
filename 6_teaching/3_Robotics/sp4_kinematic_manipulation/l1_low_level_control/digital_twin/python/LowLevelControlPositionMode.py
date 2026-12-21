@@ -116,7 +116,7 @@ titleLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
 titleLabel.setStyleSheet('font-size: 18px; font-weight: bold;')
 layout.addWidget(titleLabel)
 
-layout.addWidget(QLabel('Pick a command to compare with your PWM controller. Stop holds the arm where it is.'))
+layout.addWidget(QLabel('Select a command to compare with your PWM controller. Stop holds the arm where it is.'))
 
 # Cmd Select, which picks where the joint commands come from
 cmdRow = QHBoxLayout()

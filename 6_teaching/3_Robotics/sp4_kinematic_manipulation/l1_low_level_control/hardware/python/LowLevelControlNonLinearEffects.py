@@ -108,7 +108,7 @@ titleLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
 titleLabel.setStyleSheet('font-size: 18px; font-weight: bold;')
 layout.addWidget(titleLabel)
 
-layout.addWidget(QLabel('Pick a command. Stop holds the arm where it is.'))
+layout.addWidget(QLabel('Select a command. Stop holds the arm where it is.'))
 
 # Command buttons, one at a time, starting at home
 cmdGroup = QButtonGroup()
