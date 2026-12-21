@@ -169,7 +169,7 @@ layout.addWidget(errorLabel)
 # Stop holds the arm where it is, with 0 PWM on the wrist, until a pose is picked again
 def stop():
     panel.stopped = True
-    stopButton.setText('Stopped, pick a pose to start again')
+    stopButton.setText('Stopped, select a pose to start again')
     stopButton.setStyleSheet('background-color: #d93030; color: white; font-weight: bold;')
     panel.holdPosition = np.array(myArm.measJointPosition[0:4])
 
