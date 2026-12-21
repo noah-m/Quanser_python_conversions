@@ -9,7 +9,7 @@ import numpy as np
 
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout,
-    QGridLayout, QLabel, QCheckBox, QPushButton
+    QGridLayout, QLabel, QCheckBox, QSlider, QPushButton
 )
 from PyQt6.QtCore import Qt, QTimer
 
@@ -92,10 +92,6 @@ oscAmplitude = np.pi/8          # 22.5 degrees each way
 oscFrequency = 0.125            # one full cycle every 8 seconds
 
 # Base LED colours as [red, green, blue], each from 0 to 1
-# Soft grip. The gripper closes until its motor draws this much current, so it never squeezes too hard.
-gripCurrent = 0.25                      # A
-gripGain = 10                           # how fast the gripper closes in on that current
-
 ledColours = {
     'Red':    [1, 0, 0],
     'Green':  [0, 1, 0],
@@ -116,7 +112,6 @@ myArmMath = QArmUtilities()
 jogPosition = np.zeros(4, dtype=np.float64)     # start at the home pose
 phiCmd = np.zeros(4, dtype=np.float64)          # joint angles sent each step
 poseData = []                                   # end-effector positions for the 3D plot
-gripper = {'cmd': 0.1}                          # gripper command, 0.1 is open and 0.9 is closed
 startTime = time.time()
 
 ## Section B - Control panel
@@ -198,9 +193,14 @@ zeroAllButton.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 zeroAllButton.clicked.connect(zero_all)
 layout.addWidget(zeroAllButton)
 
-gripperBox = QCheckBox('Close gripper')
-gripperBox.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # so key presses stay with the panel
-layout.addWidget(gripperBox)
+# Gripper slider from 0 (open) to 100 (closed)
+gripperRow = QHBoxLayout()
+gripperRow.addWidget(QLabel('Gripper'))
+gripperSlider = QSlider(Qt.Orientation.Horizontal)
+gripperSlider.setRange(0, 100)
+gripperSlider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+gripperRow.addWidget(gripperSlider)
+layout.addLayout(gripperRow)
 
 # Base LED buttons in two rows of three. Only one can be on at a time.
 ledRow = QHBoxLayout()
@@ -250,20 +250,14 @@ def control_step():
             else:
                 phiCmd[i] = jogPosition[i]
 
-        # Close the gripper a little more each step until its current reaches gripCurrent
-        if gripperBox.isChecked():
-            gripperCurrent = myArm.measJointCurrent[4]
-            gripper['cmd'] = gripper['cmd'] + gripGain*(gripCurrent - gripperCurrent)*sampleTime
-            gripper['cmd'] = np.clip(gripper['cmd'], 0.1, 0.9)
-        else:
-            gripper['cmd'] = 0.1
+        gripperCmd = gripperSlider.value() / 100
 
         for button in ledButtons:
             if button.isChecked():
                 ledColour = ledColours[button.text()]
 
         # Send the commands and read the arm
-        myArm.read_write_std(phiCMD=phiCmd, gprCMD=gripper['cmd'], baseLED=ledColour)
+        myArm.read_write_std(phiCMD=phiCmd, gprCMD=gripperCmd, baseLED=ledColour)
 
         # Update the scope (np.array takes a copy of the latest readings)
         multiScope.axes[0].sample(t, np.array(myArm.measJointPosition[0:4]))
