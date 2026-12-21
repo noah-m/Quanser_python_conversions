@@ -67,9 +67,11 @@ pointA = np.array([np.pi/4, np.pi/6, np.pi/6, 0.0])
 pointB = np.array([-np.pi/4, np.pi/6, np.pi/6, 0.0])
 navigationPeriod = 10.0
 
-# Soft grip. The gripper closes until its motor draws this much current, so it never squeezes too hard.
-gripCurrent = 0.25                      # A
-gripGain = 10                           # how fast the gripper closes in on that current
+# Soft grip. The gripper closes until it is blocked, then holds with a small current so it never squeezes too hard.
+stallCurrent = 0.35                     # gripper current that means the fingers are blocked (A)
+stallSteps = 15                         # steps the current must stay that high, about half a second
+holdCurrentMax = 0.3                    # when holding, ease off above this current (A)
+holdCurrentMin = 0.1                    # when holding, squeeze a little more below this current (A)
 
 ledColour = [0, 1, 0]                   # green
 # endregion
@@ -81,7 +83,7 @@ ledColour = [0, 1, 0]                   # green
 myArm = QArm(hardware=hardware)
 
 phiCmd = np.zeros(4, dtype=np.float64)          # commanded joint angles
-gripper = {'cmd': 0.1}                          # gripper command, 0.1 is open and 0.9 is closed
+gripper = {'cmd': 0.1, 'held': False, 'count': 0}  # command (0.1 open, 0.9 closed), holding or not, steps blocked
 startTime = time.time()
 
 ## Section B - Control panel
@@ -181,13 +183,30 @@ def control_step():
         if panel.stopped:
             phiCmd[:] = panel.holdPosition
 
-        # Close the gripper a little more each step until its current reaches gripCurrent
-        if gripperBox.isChecked():
-            gripperCurrent = myArm.measJointCurrent[4]
-            gripper['cmd'] = gripper['cmd'] + gripGain*(gripCurrent - gripperCurrent)*sampleTime
-            gripper['cmd'] = np.clip(gripper['cmd'], 0.1, 0.9)
-        else:
+        # Close the gripper until it is blocked, then hold it where it stopped
+        gripperCurrent = myArm.measJointCurrent[4]
+        if not gripperBox.isChecked():
             gripper['cmd'] = 0.1
+            gripper['held'] = False
+            gripper['count'] = 0
+
+        elif not gripper['held']:
+            gripper['cmd'] = 0.9
+            if gripperCurrent > stallCurrent:
+                gripper['count'] = gripper['count'] + 1
+            else:
+                gripper['count'] = 0
+            if gripper['count'] >= stallSteps:
+                gripper['held'] = True
+                gripper['cmd'] = myArm.measJointPosition[4]     # stop pushing past where the fingers are
+
+        else:
+            # Keep the holding current in a gentle range
+            if gripperCurrent > holdCurrentMax:
+                gripper['cmd'] = gripper['cmd'] - 0.01
+            elif gripperCurrent < holdCurrentMin:
+                gripper['cmd'] = gripper['cmd'] + 0.01
+            gripper['cmd'] = np.clip(gripper['cmd'], 0.1, 0.9)
 
         # Send the commands and read the arm
         myArm.read_write_std(phiCMD=phiCmd, gprCMD=gripper['cmd'], baseLED=ledColour)
