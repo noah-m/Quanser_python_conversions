@@ -22,7 +22,7 @@ from pal.products.qarm import QArm
 sampleRate = 30             # control steps per second
 scopeRate = 30              # scope redraws per second
 scopeBufferSize = 500
-scopeTimeWindow = 40.0
+scopeTimeWindow = 20.0
 
 # Quanser's safety limits for the joints, drawn as grey lines on the scope
 speedLimit = 90             # deg/s
@@ -72,7 +72,7 @@ pronePose = np.array([0.0, -1.5, 1.2, 0.0])
 
 # Square wave for the wrist pulse
 wristAmplitude = np.pi/4                # 45 degrees each way
-wristFrequency = 0.05                   # one full cycle every 20 seconds
+wristFrequency = 0.1                    # one full cycle every 10 seconds
 
 ledColour = [0, 1, 0]                   # green
 # endregion
