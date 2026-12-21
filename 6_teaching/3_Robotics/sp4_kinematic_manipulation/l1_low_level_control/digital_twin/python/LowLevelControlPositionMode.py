@@ -131,10 +131,10 @@ cmdGroup.button(0).setChecked(True)
 layout.addLayout(cmdRow)
 
 # Exploration box, a switch, gain and bias for each joint's square wave
-layout.addWidget(QLabel('<b>Exploration</b>'))
+layout.addWidget(QLabel('<b>Exploration (square wave commands)</b>'))
 exploreGrid = QGridLayout()
-exploreGrid.addWidget(QLabel('Gain'), 0, 2)
-exploreGrid.addWidget(QLabel('Bias (rad)'), 0, 3)
+exploreGrid.addWidget(QLabel('Wave gain'), 0, 2)
+exploreGrid.addWidget(QLabel('Wave bias (rad)'), 0, 3)
 onBoxes = []
 gainBoxes = []
 biasBoxes = []

@@ -166,10 +166,10 @@ cmdGroup.button(0).setChecked(True)
 layout.addLayout(cmdRow)
 
 # Exploration box, a switch, gain and bias for each joint's square wave
-layout.addWidget(QLabel('<b>Exploration</b>'))
+layout.addWidget(QLabel('<b>Exploration (square wave commands)</b>'))
 exploreGrid = QGridLayout()
-exploreGrid.addWidget(QLabel('Gain'), 0, 2)
-exploreGrid.addWidget(QLabel('Bias (rad)'), 0, 3)
+exploreGrid.addWidget(QLabel('Wave gain'), 0, 2)
+exploreGrid.addWidget(QLabel('Wave bias (rad)'), 0, 3)
 onBoxes = []
 gainBoxes = []
 biasBoxes = []
@@ -216,7 +216,7 @@ scenarioGroup.idClicked.connect(load_scenario)
 layout.addLayout(scenarioRow)
 
 # Controller gains, one row per joint
-layout.addWidget(QLabel('<b>Controller gains</b>'))
+layout.addWidget(QLabel('<b>Controller gains (PID)</b>'))
 gainGrid = QGridLayout()
 gainGrid.addWidget(QLabel('Kp'), 0, 1)
 gainGrid.addWidget(QLabel('Ki'), 0, 2)
