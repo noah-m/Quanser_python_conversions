@@ -62,6 +62,10 @@ multiScope.axes[3].attachSignal(name='PWM', color=[30, 100, 230])
 multiScope.addAxis(row=1, col=1, timeWindow=scopeTimeWindow, yLabel='Wrist Current (A)')
 multiScope.axes[4].attachSignal(name='Cmd', color=[150, 150, 150])
 multiScope.axes[4].attachSignal(name='Measured', color=[30, 100, 230])
+
+# Wrist motor temperature, to spot it heating up
+multiScope.addAxis(row=2, col=1, timeWindow=scopeTimeWindow, yLabel='Wrist Temperature (°C)', yLim=[15, 80])
+multiScope.axes[5].attachSignal(name='Temperature', color=[30, 100, 230])
 # endregion
 
 
@@ -278,6 +282,7 @@ def control_step():
         multiScope.axes[2].sample(t, [np.degrees(wrist['accel']), accelLimit, -accelLimit])
         multiScope.axes[3].sample(t, myArm.measJointPWM[3])
         multiScope.axes[4].sample(t, [wrist['current'], myArm.measJointCurrent[3]])
+        multiScope.axes[5].sample(t, myArm.measJointTemperature[3])
         MultiScope.refreshAll()
 
     except Exception as error:
