@@ -67,6 +67,10 @@ pointA = np.array([np.pi/4, np.pi/6, np.pi/6, 0.0])
 pointB = np.array([-np.pi/4, np.pi/6, np.pi/6, 0.0])
 navigationPeriod = 10.0
 
+# Soft grip. The gripper closes until its motor draws this much current, so it never squeezes too hard.
+gripCurrent = 0.25                      # A
+gripGain = 10                           # how fast the gripper closes in on that current
+
 ledColour = [0, 1, 0]                   # green
 # endregion
 
@@ -77,6 +81,7 @@ ledColour = [0, 1, 0]                   # green
 myArm = QArm(hardware=hardware)
 
 phiCmd = np.zeros(4, dtype=np.float64)          # commanded joint angles
+gripper = {'cmd': 0.1}                          # gripper command, 0.1 is open and 0.9 is closed
 startTime = time.time()
 
 ## Section B - Control panel
@@ -176,13 +181,16 @@ def control_step():
         if panel.stopped:
             phiCmd[:] = panel.holdPosition
 
+        # Close the gripper a little more each step until its current reaches gripCurrent
         if gripperBox.isChecked():
-            gripperCmd = 1.0
+            gripperCurrent = myArm.measJointCurrent[4]
+            gripper['cmd'] = gripper['cmd'] + gripGain*(gripCurrent - gripperCurrent)*sampleTime
+            gripper['cmd'] = np.clip(gripper['cmd'], 0.1, 0.9)
         else:
-            gripperCmd = 0.0
+            gripper['cmd'] = 0.1
 
         # Send the commands and read the arm
-        myArm.read_write_std(phiCMD=phiCmd, gprCMD=gripperCmd, baseLED=ledColour)
+        myArm.read_write_std(phiCMD=phiCmd, gprCMD=gripper['cmd'], baseLED=ledColour)
 
         # Update the scope, in degrees
         phi = np.array(myArm.measJointPosition[0:4])
