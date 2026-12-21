@@ -252,9 +252,13 @@ layout.addLayout(gainGrid)
 # Stop sends 0 PWM until a command is picked again
 def stop():
     panel.stopped = True
+    stopButton.setText('Stopped, pick a command to start again')
+    stopButton.setStyleSheet('background-color: #d93030; color: white; font-weight: bold;')
 
 def resume(buttonId):
     panel.stopped = False
+    stopButton.setText('Stop')
+    stopButton.setStyleSheet('')
     errorIntegral[:] = 0.0
 
 cmdGroup.idClicked.connect(resume)

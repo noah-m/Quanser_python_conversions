@@ -183,10 +183,14 @@ layout.addLayout(scenarioRow)
 # Stop holds the arm where it is until a command is picked again
 def stop():
     panel.stopped = True
+    stopButton.setText('Stopped, pick a command to start again')
+    stopButton.setStyleSheet('background-color: #d93030; color: white; font-weight: bold;')
     panel.holdPosition = np.array(myArm.measJointPosition[0:4])
 
 def resume(buttonId):
     panel.stopped = False
+    stopButton.setText('Stop')
+    stopButton.setStyleSheet('')
 
 cmdGroup.idClicked.connect(resume)
 
