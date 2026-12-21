@@ -1,18 +1,15 @@
-# TEAM: QArm Low-Level Control (Position Mode) - Digital Twin
-# TEAM: Baseline benchmark demonstrating factory closed-loop position control.
-# Students monitor reference tracking, velocities, and currents during pulse tests
-# and Point A to Point B navigation to serve as a target comparison for their custom PWM controllers.
+# SP4 L1 QArm Low-Level Control - Position Mode (Virtual QArm)
+
+# The same commands as the PWM Mode lab, followed by the QArm's built-in position controllers.
 
 # region: Python level imports
-import os
 import time
 import signal
-from threading import Thread
 import numpy as np
 
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
-    QLabel, QPushButton, QSlider, QRadioButton, QButtonGroup, QGroupBox
+    QLabel, QCheckBox, QDoubleSpinBox, QPushButton, QRadioButton, QButtonGroup
 )
 from PyQt6.QtCore import Qt, QTimer
 
@@ -22,300 +19,253 @@ from pal.products.qarm import QArm
 
 
 # region: Scope constants
-# TEAM: Define any constants needed for using the quanser scope here. Leave blank if not using the scope.
-scopeFps = 30
+sampleRate = 30             # control steps per second
+scopeRate = 30              # scope redraws per second
 scopeBufferSize = 500
-scopeTimeWindow = 6.0
+scopeTimeWindow = 10.0
 
-# Fixed Y-axis limits prevent misleading micro-scale auto-zooming around near-zero values
-phiLim = [-3.5, 3.5]          # Angular position limits (rad)
-phiDotLim = [-2.5, 2.5]       # Angular speed limits (rad/s)
-currentLim = [-2.0, 2.0]      # Motor current limits (A)
-errorLim = [-1.0, 1.0]        # Position tracking error limits (rad)
-pwmLim = [-1.05, 1.05]        # Internal PWM duty cycle limits
-tempLim = [15.0, 45.0]        # Motor temperature limits (°C)
+# Fixed y-axis limits stop the plots zooming in on tiny values near zero
+phiLim = [-3.2, 3.2]        # joint angles (rad)
+pwmLim = [-1.1, 1.1]        # PWM, from -1 to 1
 # endregion
 
 
-# region: Scope setup or Probe/Observer setup (pick one)
-# TEAM: Setup any scopes or probes/observers needed for your experiment here. Leave blank if not using the scope.
+# region: Scope setup
 multiScope = MultiScope(
-    rows=2,
-    cols=3,
-    title='QArm Low-Level Control: Position Mode (Baseline Benchmark)',
-    fps=scopeFps,
+    rows=3,
+    cols=2,
+    title='Controller Performance',
+    fps=scopeRate,
     bufferSize=scopeBufferSize
 )
 
-# Axis 0: Joint Positions (Commanded vs Measured for Base & Wrist)
-multiScope.addAxis(row=0, col=0, timeWindow=scopeTimeWindow, yLabel='Phi (rad)', yLim=phiLim)
-multiScope.axes[0].attachSignal(name='baseCmd')
-multiScope.axes[0].attachSignal(name='baseMeas')
-multiScope.axes[0].attachSignal(name='wristCmd')
-multiScope.axes[0].attachSignal(name='wristMeas')
+# One plot per joint, with the commanded angle in grey and the measured angle in colour
+jointNames = ['Base', 'Shoulder', 'Elbow', 'Wrist']
+jointColours = [[230, 40, 40], [240, 190, 0], [30, 170, 60], [30, 100, 230]]
+for i in range(4):
+    multiScope.addAxis(row=i // 2, col=i % 2, timeWindow=scopeTimeWindow,
+                       yLabel=jointNames[i] + ' Phi (rad)', yLim=phiLim)
+    multiScope.axes[i].attachSignal(name='Phi Cmd', color=[150, 150, 150])
+    multiScope.axes[i].attachSignal(name='Phi', color=jointColours[i])
 
-# Axis 1: Joint Position Tracking Error (Cmd - Meas)
-multiScope.addAxis(row=0, col=1, timeWindow=scopeTimeWindow, yLabel='Error (rad)', yLim=errorLim)
-multiScope.axes[1].attachSignal(name='baseError')
-multiScope.axes[1].attachSignal(name='shoulderError')
-multiScope.axes[1].attachSignal(name='elbowError')
-multiScope.axes[1].attachSignal(name='wristError')
-
-# Axis 2: Joint Angular Speeds
-multiScope.addAxis(row=0, col=2, timeWindow=scopeTimeWindow, yLabel='Speed (rad/s)', yLim=phiDotLim)
-multiScope.axes[2].attachSignal(name='baseSpeed')
-multiScope.axes[2].attachSignal(name='shoulderSpeed')
-multiScope.axes[2].attachSignal(name='elbowSpeed')
-multiScope.axes[2].attachSignal(name='wristSpeed')
-
-# Axis 3: Joint Motor Currents
-multiScope.addAxis(row=1, col=0, timeWindow=scopeTimeWindow, yLabel='Current (A)', yLim=currentLim)
-multiScope.axes[3].attachSignal(name='baseCurrent')
-multiScope.axes[3].attachSignal(name='shoulderCurrent')
-multiScope.axes[3].attachSignal(name='elbowCurrent')
-multiScope.axes[3].attachSignal(name='wristCurrent')
-
-# Axis 4: Internal PWM Feedback
-multiScope.addAxis(row=1, col=1, timeWindow=scopeTimeWindow, yLabel='PWM Duty Cycle', yLim=pwmLim)
+# PWM applied by the built-in position controllers
+multiScope.addAxis(row=2, col=0, timeWindow=scopeTimeWindow, yLabel='PWM', yLim=pwmLim)
 multiScope.axes[4].attachSignal(name='basePWM')
 multiScope.axes[4].attachSignal(name='shoulderPWM')
 multiScope.axes[4].attachSignal(name='elbowPWM')
 multiScope.axes[4].attachSignal(name='wristPWM')
-
-# Axis 5: Motor Temperatures
-multiScope.addAxis(row=1, col=2, timeWindow=scopeTimeWindow, yLabel='Temperature (°C)', yLim=tempLim)
-multiScope.axes[5].attachSignal(name='baseTemp')
-multiScope.axes[5].attachSignal(name='shoulderTemp')
-multiScope.axes[5].attachSignal(name='elbowTemp')
-multiScope.axes[5].attachSignal(name='wristTemp')
 # endregion
 
 
 # region: Experiment constants
-# TEAM: Define any constants needed for your experiment here. This is ideally where students change values and see the result based on the lab
+hardware = 0                    # this lab runs on the digital twin only
 
-hardwareMode = 0            # 0 for Virtual QArm (Digital Twin), 1 for Physical Hardware
-readMode = 0                # 0 for Immediate I/O, 1 for Task-based I/O
-jointMode = 0               # 0 for Position Mode (Factory Controller)
-scopeSampleInterval = 0.02  # Sampling rate for scope data collection (50 Hz)
-defaultLedColor = [0, 1, 0] # Base LED color (Green)
+# Exploration square wave, the same for every joint. The elbow's runs opposite to the others.
+pulseAmplitude = np.pi/4        # 45 degrees each way
+pulseFrequency = 0.1            # one full cycle every 10 seconds
 
-# Point A and Point B for Navigation benchmark (only Base rotates between 45 deg and 135 deg)
-POINT_A = np.array([0.7854, 0.6002, 0.2059, 0.0])  # [Base=45°, Shoulder=34.4°, Elbow=11.8°, Wrist=0°]
-POINT_B = np.array([2.3562, 0.6002, 0.2059, 0.0])  # [Base=135°, Shoulder=34.4°, Elbow=11.8°, Wrist=0°]
+# Table 1 scenarios as [gain, bias] for the base, shoulder, elbow and wrist
+scenarios = {
+    'Scenario 1': [[0, 0], [1.0, 0.0],       [0, -np.pi/2], [0, 0]],
+    'Scenario 2': [[0, 0], [0.5, np.pi/6],   [0, -np.pi/2], [0, 0]],
+    'Scenario 3': [[0, 0], [0.75, 0.0],      [0, 0.0],      [0, 0]],
+}
 
-# Pulse benchmark parameters
-PULSE_AMPLITUDE = np.pi / 4.0   # ±45 degrees
-PULSE_PERIOD = 6.0              # Seconds per full cycle
+# Navigation moves the arm between two poses, spending 5 seconds at each
+pointA = np.array([0.7854, 0.8002, 0.2059, 0.0])
+pointB = np.array([2.356, 0.8002, 0.2059, 0.0])
+navigationPeriod = 10.0
+
+ledColour = [0.72, 0.27, 1.0]   # purple
 # endregion
 
 
 # region: Main Loop
-# TEAM: Implement the main code for your experiment here. Use comments to guide students through the steps needed to complete the lab.
 
-# 1. Kill switch setup for clean exit on Ctrl+C
-KILL_THREAD = False
-def sig_handler(*args):
-    global KILL_THREAD
-    KILL_THREAD = True
-signal.signal(signal.SIGINT, sig_handler)
+## Section A - Connect to the arm in position mode
+myArm = QArm(hardware=hardware)
 
-# 2. Hardware / Digital Twin Initialization in Position Mode
-myArm = QArm(hardware=hardwareMode, readMode=readMode, jointMode=jointMode)
-commanded_joint_pos = np.array([0.0, 0.0, 0.0, 0.0], dtype=np.float64)
-desired_LED_color = list(defaultLedColor)
-myArm.read_write_std(commanded_joint_pos, baseLED=desired_LED_color)
+phiCmd = np.zeros(4, dtype=np.float64)          # commanded joint angles
+startTime = time.time()
 
-# 3. Background Data Collection Thread
-def scope_loop():
-    """Samples hardware values and pushes them to the MultiScope plots."""
-    t0 = time.time()
-
-    while not KILL_THREAD:
-        t = time.time() - t0
-        meas_phi = np.array(myArm.measJointPosition)[:4]
-        meas_phidot = np.array(myArm.measJointSpeed)[:4]
-        meas_current = np.array(myArm.measJointCurrent)[:4]
-        meas_pwm = np.array(myArm.measJointPWM)[:4]
-        meas_temp = np.array(myArm.measJointTemperature)[:4]
-        err = commanded_joint_pos - meas_phi
-
-        # Axis 0: Commanded vs Measured for Base & Wrist
-        multiScope.axes[0].sample(t, [commanded_joint_pos[0], meas_phi[0], commanded_joint_pos[3], meas_phi[3]])
-        # Axis 1: Tracking error for all 4 joints
-        multiScope.axes[1].sample(t, err)
-        # Axis 2: Measured joint speeds
-        multiScope.axes[2].sample(t, meas_phidot)
-        # Axis 3: Joint currents
-        multiScope.axes[3].sample(t, meas_current)
-        # Axis 4: Internal PWM signals
-        multiScope.axes[4].sample(t, meas_pwm)
-        # Axis 5: Motor temperatures
-        multiScope.axes[5].sample(t, meas_temp)
-
-        time.sleep(scopeSampleInterval)
-
-thread = Thread(target=scope_loop, daemon=True)
-thread.start()
-
-# 4. PyQt6 Custom Control Panel
+## Section B - Control panel
 app = QApplication.instance()
 if app is None:
     app = QApplication([])
 
-control_window = QWidget()
-control_window.setWindowTitle("QArm Low-Level Control - Position Mode (Baseline Benchmark)")
-control_window.resize(520, 420)
 
-main_layout = QVBoxLayout()
-control_window.setLayout(main_layout)
+class ControlPanel(QWidget):
+    '''The control panel window. Closing it ends the program.'''
 
-title_label = QLabel(
-    "<h3>QArm Position Mode (Factory Baseline)</h3>"
-    "<p>Select an operational mode to observe factory closed-loop tracking metrics "
-    "(rise time, overshoot, steady-state error) as the baseline for PWM tuning.</p>"
-)
-title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-main_layout.addWidget(title_label)
+    def __init__(self):
+        super().__init__()
+        self.stopped = False        # True after Stop, until a command is picked again
+        self.holdPosition = np.zeros(4)
 
-# Operating Mode Selection Group
-mode_group = QGroupBox("Operating Mode")
-mode_layout = QVBoxLayout()
-mode_group.setLayout(mode_layout)
+    def closeEvent(self, event):
+        app.quit()
 
-rb_home = QRadioButton("Home Position [0, 0, 0, 0] rad")
-rb_pulse_base = QRadioButton("Pulse Test: Base Joint (±45°, 6s period)")
-rb_pulse_wrist = QRadioButton("Pulse Test: Wrist Joint (±45°, 6s period)")
-rb_point_ab = QRadioButton("Application / Navigation: Point A ↔ Point B (Base 45° ↔ 135°)")
-rb_manual = QRadioButton("Manual Joint Sliders")
 
-rb_home.setChecked(True)
+panel = ControlPanel()
+panel.setWindowTitle('QArm Control Panel (Position Mode)')
+layout = QVBoxLayout()
+panel.setLayout(layout)
 
-btn_group = QButtonGroup()
-btn_group.addButton(rb_home, 0)
-btn_group.addButton(rb_pulse_base, 1)
-btn_group.addButton(rb_pulse_wrist, 2)
-btn_group.addButton(rb_point_ab, 3)
-btn_group.addButton(rb_manual, 4)
+titleLabel = QLabel('SP4 L1 QArm Low-Level Control - Position Mode (Virtual)')
+titleLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
+titleLabel.setStyleSheet('font-size: 18px; font-weight: bold;')
+layout.addWidget(titleLabel)
 
-mode_layout.addWidget(rb_home)
-mode_layout.addWidget(rb_pulse_base)
-mode_layout.addWidget(rb_pulse_wrist)
-mode_layout.addWidget(rb_point_ab)
-mode_layout.addWidget(rb_manual)
-main_layout.addWidget(mode_group)
+layout.addWidget(QLabel('Pick a command to compare with your PWM controller. Stop holds the arm where it is.'))
 
-# Manual Sliders Group
-manual_group = QGroupBox("Manual Joint Positioning (rad)")
-slider_layout = QGridLayout()
-manual_group.setLayout(slider_layout)
+# Cmd Select, which picks where the joint commands come from
+cmdRow = QHBoxLayout()
+cmdRow.addWidget(QLabel('<b>Cmd Select</b>'))
+cmdGroup = QButtonGroup()
+cmdNames = ['Exploration', 'Navigation', 'Home']
+for n in range(3):
+    button = QRadioButton(cmdNames[n])
+    cmdGroup.addButton(button, n)
+    cmdRow.addWidget(button)
+cmdGroup.button(0).setChecked(True)
+layout.addLayout(cmdRow)
 
-joint_sliders = []
-joint_labels = []
-joint_names = ["Base", "Shoulder", "Elbow", "Wrist"]
+# Exploration box, a switch, gain and bias for each joint's square wave
+layout.addWidget(QLabel('<b>Exploration</b>'))
+exploreGrid = QGridLayout()
+exploreGrid.addWidget(QLabel('Gain'), 0, 2)
+exploreGrid.addWidget(QLabel('Bias (rad)'), 0, 3)
+onBoxes = []
+gainBoxes = []
+biasBoxes = []
+for i in range(4):
+    exploreGrid.addWidget(QLabel(jointNames[i]), i + 1, 0)
 
-for i, name in enumerate(joint_names):
-    slider = QSlider(Qt.Orientation.Horizontal)
-    slider.setRange(-314, 314)  # -3.14 to +3.14 rad (scale 100)
-    slider.setValue(0)
-    lbl = QLabel("0.00 rad")
-    lbl.setFixedWidth(65)
-    slider.valueChanged.connect(lambda val, l=lbl: l.setText(f"{val / 100.0:+.2f} rad"))
+    onBox = QCheckBox('On')
+    exploreGrid.addWidget(onBox, i + 1, 1)
+    onBoxes.append(onBox)
 
-    slider_layout.addWidget(QLabel(f"{name}:"), i, 0)
-    slider_layout.addWidget(slider, i, 1)
-    slider_layout.addWidget(lbl, i, 2)
-    joint_sliders.append(slider)
-    joint_labels.append(lbl)
+    gainBox = QDoubleSpinBox()
+    gainBox.setRange(0.0, 1.0)
+    gainBox.setSingleStep(0.25)
+    exploreGrid.addWidget(gainBox, i + 1, 2)
+    gainBoxes.append(gainBox)
 
-manual_group.setEnabled(False)
-main_layout.addWidget(manual_group)
+    biasBox = QDoubleSpinBox()
+    biasBox.setRange(-3.0, 3.0)
+    biasBox.setSingleStep(0.1)
+    biasBox.setDecimals(3)
+    exploreGrid.addWidget(biasBox, i + 1, 3)
+    biasBoxes.append(biasBox)
+layout.addLayout(exploreGrid)
 
-def on_mode_changed(btn_id):
-    manual_group.setEnabled(btn_id == 4)
+# Buttons that fill in the Exploration box for each Table 1 scenario
+scenarioNames = list(scenarios)
 
-btn_group.idClicked.connect(on_mode_changed)
+def load_scenario(buttonId):
+    values = scenarios[scenarioNames[buttonId]]
+    for i in range(4):
+        onBoxes[i].setChecked(True)
+        gainBoxes[i].setValue(values[i][0])
+        biasBoxes[i].setValue(values[i][1])
+    cmdGroup.button(0).setChecked(True)
+    resume(0)
 
-# Stop / Home Button
-btn_stop = QPushButton("Emergency Stop / Reset to Home")
-def reset_home():
-    rb_home.setChecked(True)
-    manual_group.setEnabled(False)
-    for s in joint_sliders:
-        s.setValue(0)
-btn_stop.clicked.connect(reset_home)
-main_layout.addWidget(btn_stop)
+scenarioRow = QHBoxLayout()
+scenarioGroup = QButtonGroup()
+for n in range(len(scenarioNames)):
+    button = QPushButton(scenarioNames[n])
+    scenarioGroup.addButton(button, n)
+    scenarioRow.addWidget(button)
+scenarioGroup.idClicked.connect(load_scenario)
+layout.addLayout(scenarioRow)
 
-control_window.show()
+# Stop holds the arm where it is until a command is picked again
+def stop():
+    panel.stopped = True
+    panel.holdPosition = np.array(myArm.measJointPosition[0:4])
 
-# 5. Periodic Control Loop via QTimer (30 Hz)
-start_time = time.time()
+def resume(buttonId):
+    panel.stopped = False
+
+cmdGroup.idClicked.connect(resume)
+
+stopButton = QPushButton('Stop')
+stopButton.clicked.connect(stop)
+layout.addWidget(stopButton)
+
+panel.show()
+
+## Section C - Control step, run 30 times a second
+sampleTime = 1 / sampleRate
 
 def control_step():
-    global commanded_joint_pos
-    current_time = time.time() - start_time
-    mode_id = btn_group.checkedId()
+    try:
+        t = time.time() - startTime
 
-    target = np.array([0.0, 0.0, 0.0, 0.0], dtype=np.float64)
+        # Work out the commanded joint angles from Cmd Select
+        cmdSelect = cmdGroup.checkedId()
+        if cmdSelect == 0:
+            # Square wave with a gain and bias for each joint that is switched on
+            if np.sin(2*np.pi*pulseFrequency*t) >= 0:
+                squareWave = pulseAmplitude
+            else:
+                squareWave = -pulseAmplitude
 
-    if mode_id == 0:
-        # Home Position
-        target = np.array([0.0, 0.0, 0.0, 0.0])
+            for i in range(4):
+                if i == 2:
+                    wave = -squareWave      # the elbow's wave runs opposite
+                else:
+                    wave = squareWave
 
-    elif mode_id == 1:
-        # Base Joint Pulse (±45 deg)
-        phase = (current_time % PULSE_PERIOD) / PULSE_PERIOD
-        sign = 1.0 if phase < 0.5 else -1.0
-        target = np.array([sign * PULSE_AMPLITUDE, 0.0, 0.0, 0.0])
+                if onBoxes[i].isChecked():
+                    phiCmd[i] = gainBoxes[i].value()*wave + biasBoxes[i].value()
+                else:
+                    phiCmd[i] = 0.0
 
-    elif mode_id == 2:
-        # Wrist Joint Pulse (±45 deg)
-        phase = (current_time % PULSE_PERIOD) / PULSE_PERIOD
-        sign = 1.0 if phase < 0.5 else -1.0
-        target = np.array([0.0, 0.0, 0.0, sign * PULSE_AMPLITUDE])
+        elif cmdSelect == 1:
+            # Point A for the first half of each period, then Point B
+            if t % navigationPeriod < navigationPeriod/2:
+                phiCmd[:] = pointA
+            else:
+                phiCmd[:] = pointB
 
-    elif mode_id == 3:
-        # Point A <-> Point B Navigation (8s period)
-        nav_period = 8.0
-        phase = (current_time % nav_period) / nav_period
-        target = POINT_A if phase < 0.5 else POINT_B
+        else:
+            phiCmd[:] = 0.0
 
-    elif mode_id == 4:
-        # Manual Sliders
-        target = np.array([s.value() / 100.0 for s in joint_sliders])
+        if panel.stopped:
+            phiCmd[:] = panel.holdPosition
 
-    commanded_joint_pos = target
+        # Send the commands and read the arm
+        myArm.read_write_std(phiCMD=phiCmd, gprCMD=0.0, baseLED=ledColour)
 
-    # Send position command to QArm and read feedback
-    myArm.read_write_std(
-        phiCMD=commanded_joint_pos.tolist(),
-        gprCMD=0.0,
-        baseLED=desired_LED_color
-    )
+        # Update the scope
+        phi = np.array(myArm.measJointPosition[0:4])
+        for i in range(4):
+            multiScope.axes[i].sample(t, [phiCmd[i], phi[i]])
+        multiScope.axes[4].sample(t, np.array(myArm.measJointPWM[0:4]))
+        MultiScope.refreshAll()
 
-    # Refresh MultiScope plots
-    MultiScope.refreshAll()
+    except Exception as error:
+        print('Error in control step,', error)
+        app.quit()
 
-# Clean shutdown when window is closed
-def close_event(event):
-    global KILL_THREAD
-    KILL_THREAD = True
-    myArm.read_write_std([0.0, 0.0, 0.0, 0.0], baseLED=[1, 0, 0])
-    myArm.terminate()
-    event.accept()
-
-control_window.closeEvent = close_event
-
-# 6. Start Qt Timer and Event Loop
 timer = QTimer()
+timer.setTimerType(Qt.TimerType.PreciseTimer)     # without this, Windows slows the timer to about 21 steps a second
 timer.timeout.connect(control_step)
-timer.start(int(1000 / scopeFps))
+timer.start(int(1000 * sampleTime))
 
-app.exec()
+# Pressing Ctrl+C in the terminal closes the program
+def stop_program(signalNumber, frame):
+    app.quit()
 
-# 7. Clean Shutdown Sequence
-KILL_THREAD = True
-myArm.read_write_std([0.0, 0.0, 0.0, 0.0], baseLED=[1, 0, 0])
-myArm.terminate()
-print("\n[Position Mode] Shut down gracefully.")
+signal.signal(signal.SIGINT, stop_program)
+
+## Section D - Run until the panel is closed, then shut down
+try:
+    app.exec()
+finally:
+    timer.stop()
+    myArm.terminate()       # in position mode the arm holds its last position
+    print('Received user terminate command.')
 # endregion

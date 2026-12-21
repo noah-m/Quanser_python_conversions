@@ -1,18 +1,15 @@
-# TEAM: QArm Low-Level Control - Part 1: Wrist Position Mode (Hardware)
-# TEAM: Physical hardware baseline benchmark. Elevates the manipulator above the base to a safe inspection pose,
-# pulses the wrist joint ±45 degrees in factory closed-loop Position Mode, and records baseline position tracking,
-# angular velocity, and acceleration on a real-time MultiScope.
+# SP4 L1 QArm Low-Level Control - Part 1: Wrist Position (Hardware)
+
+# Watch how the QArm's built-in position controller moves the wrist, as a baseline for Parts 2 and 3.
 
 # region: Python level imports
-import os
 import time
 import signal
-from threading import Thread
 import numpy as np
 
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QPushButton, QRadioButton, QButtonGroup, QGroupBox
+    QLabel, QPushButton, QRadioButton, QButtonGroup
 )
 from PyQt6.QtCore import Qt, QTimer
 
@@ -22,238 +19,198 @@ from pal.products.qarm import QArm
 
 
 # region: Scope constants
-# TEAM: Define any constants needed for using the quanser scope here. Leave blank if not using the scope.
-scopeFps = 30
+sampleRate = 30             # control steps per second
+scopeRate = 30              # scope redraws per second
 scopeBufferSize = 500
-scopeTimeWindow = 6.0
+scopeTimeWindow = 20.0
 
-# Fixed Y-axis limits prevent misleading micro-scale auto-zooming around near-zero values
-wristPosLim = [-1.5, 1.5]         # Wrist position limits (rad) [approx ±85°]
-wristSpeedLim = [-3.0, 3.0]       # Wrist angular speed limits (rad/s) [approx ±170°/s]
-wristAccelLim = [-15.0, 15.0]     # Wrist angular acceleration limits (rad/s^2)
-currentLim = [-1.5, 1.5]          # Motor current limits (A)
-pwmLim = [-1.05, 1.05]            # Internal PWM duty cycle limits
-tempLim = [15.0, 50.0]            # Motor temperature limits (°C)
+# Quanser's safety limits for the joints, drawn as grey lines on the scope
+speedLimit = 90             # deg/s
+accelLimit = 60             # deg/s^2
 # endregion
 
 
-# region: Scope setup or Probe/Observer setup (pick one)
-# TEAM: Setup any scopes or probes/observers needed for your experiment here. Leave blank if not using the scope.
+# region: Scope setup
 multiScope = MultiScope(
-    rows=2,
-    cols=3,
-    title='QArm Hardware Low-Level Control - Part 1: Wrist Position Diagnostic',
-    fps=scopeFps,
+    rows=3,
+    cols=2,
+    title='Wrist Performance',
+    fps=scopeRate,
     bufferSize=scopeBufferSize
 )
 
-# Axis 0: Wrist Position (Commanded vs Measured)
-multiScope.addAxis(row=0, col=0, timeWindow=scopeTimeWindow, yLabel='Wrist Pos (rad)', yLim=wristPosLim)
-multiScope.axes[0].attachSignal(name='wristCmd')
-multiScope.axes[0].attachSignal(name='wristMeas')
+# Wrist angle, commanded in grey and measured in blue
+multiScope.addAxis(row=0, col=0, timeWindow=scopeTimeWindow, yLabel='Wrist (deg)', yLim=[-60, 60])
+multiScope.axes[0].attachSignal(name='Cmd', color=[150, 150, 150])
+multiScope.axes[0].attachSignal(name='Measured', color=[30, 100, 230])
 
-# Axis 1: Wrist Angular Speed
-multiScope.addAxis(row=0, col=1, timeWindow=scopeTimeWindow, yLabel='Wrist Speed (rad/s)', yLim=wristSpeedLim)
-multiScope.axes[1].attachSignal(name='wristSpeed')
+# Wrist speed, with the speed limit
+multiScope.addAxis(row=1, col=0, timeWindow=scopeTimeWindow, yLabel='Speed (deg/s)', yLim=[-200, 200])
+multiScope.axes[1].attachSignal(name='Speed', color=[30, 100, 230])
+multiScope.axes[1].attachSignal(name='Limit', color=[150, 150, 150])
+multiScope.axes[1].attachSignal(name='-Limit', color=[150, 150, 150])
 
-# Axis 2: Wrist Angular Acceleration
-multiScope.addAxis(row=0, col=2, timeWindow=scopeTimeWindow, yLabel='Wrist Accel (rad/s²)', yLim=wristAccelLim)
-multiScope.axes[2].attachSignal(name='wristAccel')
+# Wrist acceleration, with the acceleration limit
+multiScope.addAxis(row=2, col=0, timeWindow=scopeTimeWindow, yLabel='Acceleration (deg/s^2)', yLim=[-1500, 1500])
+multiScope.axes[2].attachSignal(name='Acceleration', color=[30, 100, 230])
+multiScope.axes[2].attachSignal(name='Limit', color=[150, 150, 150])
+multiScope.axes[2].attachSignal(name='-Limit', color=[150, 150, 150])
 
-# Axis 3: Joint Motor Currents
-multiScope.addAxis(row=1, col=0, timeWindow=scopeTimeWindow, yLabel='Wrist Current (A)', yLim=currentLim)
-multiScope.axes[3].attachSignal(name='wristCurrent')
-
-# Axis 4: Internal Joint PWM Feedback
-multiScope.addAxis(row=1, col=1, timeWindow=scopeTimeWindow, yLabel='PWM Duty Cycle', yLim=pwmLim)
-multiScope.axes[4].attachSignal(name='wristPWM')
-
-# Axis 5: Motor Temperatures
-multiScope.addAxis(row=1, col=2, timeWindow=scopeTimeWindow, yLabel='Wrist Temp (°C)', yLim=tempLim)
-multiScope.axes[5].attachSignal(name='wristTemp')
+# PWM and current that the built-in controller applies to the wrist
+multiScope.addAxis(row=0, col=1, timeWindow=scopeTimeWindow, yLabel='Wrist PWM', yLim=[-1.1, 1.1])
+multiScope.axes[3].attachSignal(name='PWM', color=[30, 100, 230])
+multiScope.addAxis(row=1, col=1, timeWindow=scopeTimeWindow, yLabel='Wrist Current (A)')
+multiScope.axes[4].attachSignal(name='Current', color=[30, 100, 230])
 # endregion
 
 
 # region: Experiment constants
-# TEAM: Define any constants needed for your experiment here. This is ideally where students change values and see the result based on the lab
+hardware = 1                            # 1 for the real QArm
 
-hardwareMode = 1            # 1 for Physical Hardware (USB)
-readMode = 0                # 0 for Immediate I/O, 1 for Task-based I/O
-jointMode = 0               # 0 for Position Mode (Factory Closed-Loop Firmware)
-scopeSampleInterval = 0.02  # Sampling rate for scope data collection (50 Hz)
-defaultLedColor = [0, 1, 0] # Base LED color (Green)
+# The prone pose lifts the wrist up above the base, clear of the table
+pronePose = np.array([0.0, -1.5, 1.2, 0.0])
 
-# Elevated test pose lifting arm above base away from table (from Figure 2 of hardware lab manual)
-ELEVATED_POSE = np.array([0.0, -1.5, 1.2, 0.0], dtype=np.float64)
-PULSE_AMPLITUDE = np.pi / 4.0   # ±45 degrees (±0.785 rad)
-PULSE_PERIOD = 6.0              # Seconds per full square-wave cycle
+# Square wave for the wrist pulse
+wristAmplitude = np.pi/4                # 45 degrees each way
+wristFrequency = 0.05                   # one full cycle every 20 seconds
+
+ledColour = [0, 1, 0]                   # green
 # endregion
 
 
 # region: Main Loop
-# TEAM: Implement the main code for your experiment here. Use comments to guide students through the steps needed to complete the lab.
 
-# 1. Kill switch setup for clean exit on Ctrl+C
-KILL_THREAD = False
-def sig_handler(*args):
-    global KILL_THREAD
-    KILL_THREAD = True
-signal.signal(signal.SIGINT, sig_handler)
+## Section A - Connect to the arm in position mode
+myArm = QArm(hardware=hardware)
 
-# 2. Hardware Initialization in Position Mode
-myArm = QArm(hardware=hardwareMode, readMode=readMode, jointMode=jointMode)
-commanded_joint_pos = np.array([0.0, 0.0, 0.0, 0.0], dtype=np.float64)
-desired_LED_color = list(defaultLedColor)
-myArm.read_write_std(commanded_joint_pos, baseLED=desired_LED_color)
+phiCmd = np.zeros(4, dtype=np.float64)          # commanded joint angles
+wrist = {'speed': 0.0, 'accel': 0.0}           # smoothed wrist speed and acceleration
+startTime = time.time()
 
-# Variables for calculating filtered acceleration
-last_speed = 0.0
-last_speed_time = time.time()
-meas_accel = 0.0
-
-# 3. Background Data Collection Thread
-def scope_loop():
-    """Samples hardware values and pushes them to the MultiScope plots."""
-    global last_speed, last_speed_time, meas_accel
-    t0 = time.time()
-
-    while not KILL_THREAD:
-        t = time.time() - t0
-        meas_phi = np.array(myArm.measJointPosition)[:4]
-        meas_phidot = np.array(myArm.measJointSpeed)[:4]
-        meas_current = np.array(myArm.measJointCurrent)[:4]
-        meas_pwm = np.array(myArm.measJointPWM)[:4]
-        meas_temp = np.array(myArm.measJointTemperature)[:4]
-
-        # Numerical differentiation for acceleration with low-pass smoothing
-        now = time.time()
-        dt = max(now - last_speed_time, 1e-4)
-        raw_accel = (meas_phidot[3] - last_speed) / dt
-        meas_accel = 0.8 * meas_accel + 0.2 * raw_accel
-        last_speed = meas_phidot[3]
-        last_speed_time = now
-
-        # Axis 0: Wrist Commanded vs Measured Position
-        multiScope.axes[0].sample(t, [commanded_joint_pos[3], meas_phi[3]])
-        # Axis 1: Wrist Angular Speed
-        multiScope.axes[1].sample(t, meas_phidot[3])
-        # Axis 2: Wrist Acceleration
-        multiScope.axes[2].sample(t, meas_accel)
-        # Axis 3: Wrist Motor Current
-        multiScope.axes[3].sample(t, meas_current[3])
-        # Axis 4: Wrist PWM Duty Cycle
-        multiScope.axes[4].sample(t, meas_pwm[3])
-        # Axis 5: Wrist Temperature
-        multiScope.axes[5].sample(t, meas_temp[3])
-
-        time.sleep(scopeSampleInterval)
-
-thread = Thread(target=scope_loop, daemon=True)
-thread.start()
-
-# 4. PyQt6 Custom Control Panel
+## Section B - Control panel
 app = QApplication.instance()
 if app is None:
     app = QApplication([])
 
-control_window = QWidget()
-control_window.setWindowTitle("QArm Hardware - Part 1: Wrist Position Mode")
-control_window.resize(480, 360)
 
-main_layout = QVBoxLayout()
-control_window.setLayout(main_layout)
+class ControlPanel(QWidget):
+    '''The control panel window. Closing it ends the program.'''
 
-title_label = QLabel(
-    "<b>QArm Low-Level Control - Part 1: Wrist Position Mode</b><br>"
-    "<small>Record baseline tracking, velocity, and acceleration on physical hardware</small>"
-)
-title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-main_layout.addWidget(title_label)
+    def __init__(self):
+        super().__init__()
+        self.stopped = False                # True after Stop, until a pose is picked again
+        self.holdPosition = np.zeros(4)
+        self.poseTime = time.time()         # when the current pose was picked
 
-# Mode Selection Group Box
-mode_group = QGroupBox("Operating Mode")
-mode_layout = QVBoxLayout()
-mode_group.setLayout(mode_layout)
+    def closeEvent(self, event):
+        app.quit()
 
-rb_home = QRadioButton("0. Home Position [0, 0, 0, 0] rad")
-rb_elevated = QRadioButton("1. Elevated Test Pose [0.0, -1.5, 1.2, 0.0] rad")
-rb_pulse = QRadioButton("2. Pulse Wrist (±45° square wave around elevated pose)")
 
-rb_home.setChecked(True)
+panel = ControlPanel()
+panel.setWindowTitle('QArm Control Panel (Position Mode)')
+layout = QVBoxLayout()
+panel.setLayout(layout)
 
-btn_group = QButtonGroup()
-btn_group.addButton(rb_home, 0)
-btn_group.addButton(rb_elevated, 1)
-btn_group.addButton(rb_pulse, 2)
+titleLabel = QLabel('SP4 L1 QArm Low-Level Control - Part 1: Wrist Position')
+titleLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
+titleLabel.setStyleSheet('font-size: 18px; font-weight: bold;')
+layout.addWidget(titleLabel)
 
-mode_layout.addWidget(rb_home)
-mode_layout.addWidget(rb_elevated)
-mode_layout.addWidget(rb_pulse)
-main_layout.addWidget(mode_group)
+layout.addWidget(QLabel('Pick a pose. Stop holds the arm where it is.'))
 
-# Emergency Stop / Reset Button
-btn_stop = QPushButton("Emergency Stop / Reset to Home")
-def reset_home():
-    rb_home.setChecked(True)
-btn_stop.clicked.connect(reset_home)
-main_layout.addWidget(btn_stop)
+# Pose buttons. Only one can be picked at a time, and the arm starts in the prone pose.
+poseRow = QHBoxLayout()
+poseGroup = QButtonGroup()
+poseNames = ['Home', 'Prone', 'Prone + wrist pulse']
+for n in range(3):
+    button = QRadioButton(poseNames[n])
+    poseGroup.addButton(button, n)
+    poseRow.addWidget(button)
+poseGroup.button(1).setChecked(True)
+layout.addLayout(poseRow)
 
-control_window.show()
+def pose_picked(buttonId):
+    panel.stopped = False
+    panel.poseTime = time.time()
 
-# 5. Periodic Control Loop via QTimer (30 Hz)
-start_time = time.time()
+poseGroup.idClicked.connect(pose_picked)
+
+# Stop holds the arm where it is until a pose is picked again
+def stop():
+    panel.stopped = True
+    panel.holdPosition = np.array(myArm.measJointPosition[0:4])
+
+stopButton = QPushButton('Stop')
+stopButton.clicked.connect(stop)
+layout.addWidget(stopButton)
+
+panel.show()
+
+## Section C - Control step, run 30 times a second
+sampleTime = 1 / sampleRate
+
+# Weight for smoothing the wrist speed, which works like a 5 Hz low-pass filter
+filterWeight = sampleTime / (sampleTime + 1/(2*np.pi*5))
 
 def control_step():
-    global commanded_joint_pos
-    current_time = time.time() - start_time
-    mode_id = btn_group.checkedId()
+    try:
+        t = time.time() - startTime
+        poseT = time.time() - panel.poseTime
 
-    target = np.array([0.0, 0.0, 0.0, 0.0], dtype=np.float64)
+        # Work out the commanded joint angles from the pose buttons
+        pose = poseGroup.checkedId()
+        if pose == 0:
+            phiCmd[:] = 0.0
+        else:
+            phiCmd[:] = pronePose
 
-    if mode_id == 0:
-        # Home Position
-        target = np.array([0.0, 0.0, 0.0, 0.0])
-    elif mode_id == 1:
-        # Elevated Test Pose
-        target = np.array(ELEVATED_POSE)
-    elif mode_id == 2:
-        # Elevated Test Pose with Wrist Pulse (±45 deg)
-        phase = (current_time % PULSE_PERIOD) / PULSE_PERIOD
-        sign = 1.0 if phase < 0.5 else -1.0
-        target = np.array([ELEVATED_POSE[0], ELEVATED_POSE[1], ELEVATED_POSE[2], sign * PULSE_AMPLITUDE])
+        if pose == 2:
+            if np.sin(2*np.pi*wristFrequency*poseT) >= 0:
+                phiCmd[3] = wristAmplitude
+            else:
+                phiCmd[3] = -wristAmplitude
 
-    commanded_joint_pos = target
+        if panel.stopped:
+            phiCmd[:] = panel.holdPosition
 
-    # Send position command to QArm hardware
-    myArm.read_write_std(
-        phiCMD=commanded_joint_pos.tolist(),
-        gprCMD=0.0,
-        baseLED=desired_LED_color
-    )
+        # Send the commands and read the arm
+        myArm.read_write_std(phiCMD=phiCmd, gprCMD=0.0, baseLED=ledColour)
 
-    # Refresh MultiScope plots
-    MultiScope.refreshAll()
+        # Smooth the wrist speed, then use the change in smoothed speed for the acceleration
+        wristSpeed = myArm.measJointSpeed[3]
+        lastSpeed = wrist['speed']
+        wrist['speed'] = lastSpeed + filterWeight*(wristSpeed - lastSpeed)
+        wristAccel = (wrist['speed'] - lastSpeed) / sampleTime
+        wrist['accel'] = wrist['accel'] + filterWeight*(wristAccel - wrist['accel'])
 
-# Clean shutdown handler
-def close_event(event):
-    global KILL_THREAD
-    KILL_THREAD = True
-    myArm.read_write_std([0.0, 0.0, 0.0, 0.0], baseLED=[1, 0, 0])
-    myArm.terminate()
-    event.accept()
+        # Update the scope, in degrees
+        multiScope.axes[0].sample(t, [np.degrees(phiCmd[3]), np.degrees(myArm.measJointPosition[3])])
+        multiScope.axes[1].sample(t, [np.degrees(wrist['speed']), speedLimit, -speedLimit])
+        multiScope.axes[2].sample(t, [np.degrees(wrist['accel']), accelLimit, -accelLimit])
+        multiScope.axes[3].sample(t, myArm.measJointPWM[3])
+        multiScope.axes[4].sample(t, myArm.measJointCurrent[3])
+        MultiScope.refreshAll()
 
-control_window.closeEvent = close_event
+    except Exception as error:
+        print('Error in control step,', error)
+        app.quit()
 
-# 6. Start Qt Timer and Event Loop
 timer = QTimer()
+timer.setTimerType(Qt.TimerType.PreciseTimer)     # without this, Windows slows the timer to about 21 steps a second
 timer.timeout.connect(control_step)
-timer.start(int(1000 / scopeFps))
+timer.start(int(1000 * sampleTime))
 
-app.exec()
+# Pressing Ctrl+C in the terminal closes the program
+def stop_program(signalNumber, frame):
+    app.quit()
 
-# 7. Clean Shutdown Sequence
-KILL_THREAD = True
-myArm.read_write_std([0.0, 0.0, 0.0, 0.0], baseLED=[1, 0, 0])
-myArm.terminate()
-print("\n[Hardware Part 1] Shut down gracefully.")
+signal.signal(signal.SIGINT, stop_program)
+
+## Section D - Run until the panel is closed, then shut down
+try:
+    app.exec()
+finally:
+    timer.stop()
+    myArm.terminate()       # in position mode the arm holds its last position
+    print('Received user terminate command.')
 # endregion
